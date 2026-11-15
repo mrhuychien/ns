@@ -30,13 +30,13 @@ Quyền: xem = guard() (HR User trở lên); tạo / cấp lại / khoá / gỡ 
 """
 import re
 import secrets
+from urllib.parse import quote
 
 import frappe
 from frappe import _
 from frappe.utils import cint, get_url
 
 from ns.api import guard, guard_quan_ly
-from ns.api.cong_nhan import dia_chi_the, xem_nhap
 
 ROLE_CN = "NS Cong Nhan"
 F_TK = "ns_tai_khoan"
@@ -92,6 +92,31 @@ def _ten_mien():
     except Exception:
         pass
     return "ns.local"
+
+
+def _cong_nhan(ten):
+    """Hàm `ten` của ns.api.cong_nhan, lấy LÚC CẦN — không `from ns.api.cong_nhan import …` ở đầu tệp.
+
+    Sau `git pull` mà tiến trình web chưa `bench restart`, bộ nhớ có thể còn bản CŨ của cong_nhan (nạp từ trước) trong
+    khi tệp này được nạp mới: import ở đầu tệp thì cả màn Tài khoản chết theo — tạo / cấp lại / khoá / gỡ đều báo
+    "cannot import name …" (đã gặp 15/11/2026 khi cấp lại mật khẩu). Lấy lúc cần thì chỉ phần dùng hàm đó lùi về mặc
+    định (None), việc chính vẫn chạy. Restart xong là đủ hàm."""
+    from ns.api import cong_nhan
+
+    return getattr(cong_nhan, ten, None)
+
+
+def _dia_chi_the(employee):
+    """Địa chỉ trong QR của thẻ (/phieuluong?the=<mã NV>) — xem ns.api.cong_nhan.dia_chi_the."""
+    ham = _cong_nhan("dia_chi_the")
+    return ham(employee) if ham else f"{TRANG_CN}?the={quote(employee, safe='')}"
+
+
+def _xem_nhap():
+    """Công nhân có thấy phiếu tạm tính không (chỉ để màn Tài khoản ghi đúng); không lấy được → None (màn hình không
+    nói gì thêm)."""
+    ham = _cong_nhan("xem_nhap")
+    return ham() if ham else None
 
 
 def _co_field():
@@ -190,7 +215,7 @@ def _the(e, user, mat_khau=None, **them):
     return {
         "employee": e.name, "ten": e.employee_name or e.name, "user": user,
         "sdt": u.get("username") or u.get("mobile_no") or "", "mat_khau": mat_khau,
-        "url": get_url(TRANG_CN), "url_qr": get_url(dia_chi_the(e.name)), **them,
+        "url": get_url(TRANG_CN), "url_qr": get_url(_dia_chi_the(e.name)), **them,
     }
 
 
@@ -239,7 +264,7 @@ def danh_sach():
     active = [d for d in dong if d["status"] == "Active"]
     return {
         "co_field": co_field, "dang_nhap_sdt": _dang_nhap_sdt(), "url": get_url(TRANG_CN), "dong": dong,
-        "cong_nhan_xem_nhap": xem_nhap(),
+        "cong_nhan_xem_nhap": _xem_nhap(),
         "tong_hop": {
             "so_nv": len(active),
             "co_tk": sum(1 for d in active if d["tai_khoan"]),

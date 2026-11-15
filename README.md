@@ -23,6 +23,23 @@ bench restart
 bench --site site1.local execute ns.setup.backfill.run    # backfill 1 lần (idempotent; thêm --kwargs "{'dry_run':1}" để xem trước)
 ```
 
+### Cập nhật (mỗi lần pull code mới)
+
+```bash
+cd ~/frappe-bench/apps/ns && git pull && cd ~/frappe-bench
+bench --site site1.local migrate      # CHỈ khi bản mới đổi Custom Field / DocType / patch / workspace / icon
+bench restart                         # BẮT BUỘC — nạp lại code Python (web + worker, không đụng Redis)
+```
+
+- **Không có `bench restart` là chạy lẫn code cũ và mới**: tiến trình web giữ các module Python đã nạp, module nào
+  nạp lần đầu sau `git pull` thì là bản mới. Triệu chứng: `cannot import name '…' from 'ns.api.…'`,
+  `… is not whitelisted`, hoặc màn hình vẫn chạy cách cũ (đã gặp 15/11/2026: *Cấp lại mật khẩu* báo
+  `cannot import name 'xem_nhap' from 'ns.api.cong_nhan'`). Chạy `bench restart` rồi thử lại.
+- Không cần `bench build` mỗi lần: `/assets/ns` là liên kết tới `ns/public` (như app sx) — JS / CSS mới có ngay,
+  import map lo cache trình duyệt. `bench build --app ns` chỉ cần lúc cài site mới.
+- Chạy `bench restart` thành **một lệnh riêng** — đừng nối sau lệnh có thể lỗi (`a && bench restart`: `a` lỗi là
+  bỏ qua restart).
+
 Công nhân đăng nhập bằng **số điện thoại** → site phải bật một lần (Desk → System Settings → Login):
 **Allow Login using Mobile Number** (hoặc *Allow Login using User Name*). Màn `#/tai-khoan` báo đỏ khi chưa bật.
 
@@ -86,7 +103,7 @@ scripts/                   verify.sh · fakefrappe.py · server-thu.py · test-*
 | `#/chamcong` | → `/chamcong2` |
 | **`/phieuluong`** | **Trang công nhân** (ngoài `/ns`): chọn tháng ‹ ›, phiếu lương của chính mình; 👤 → Đổi mật khẩu / Đăng xuất |
 
-Sau khi sửa code: `bench build --app ns && bench restart`, refresh trình duyệt là đủ (import map lo
+Sau khi sửa code: `bench restart` (xem mục *Cập nhật*), refresh trình duyệt là đủ (import map lo
 cache shared module). Mỗi lần đổi route/shell: tăng `BUILD` trong `public/ns/shell.js` **và**
 `SHELL_BUILD` trong `www/ns.py` (lệch → banner đỏ "bản cũ do cache"). Trang `/phieuluong` có cặp riêng: `BUILD` trong
 `public/ns/cong_nhan.js` ↔ `SHELL_BUILD` trong `www/phieuluong.py`. Thêm module dùng chung mới → thêm vào import map

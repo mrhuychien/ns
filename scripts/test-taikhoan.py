@@ -215,5 +215,43 @@ import re  # noqa: E402
 for m in sorted(set(re.findall(r"ns\.api\.tai_khoan\.(\w+)", src))):
     kiem(f"client gọi method có thật: tai_khoan.{m}", callable(getattr(TK, m, None)))
 
+print("\n-- máy chủ chưa restart sau git pull: cong_nhan CŨ còn trong bộ nhớ, tai_khoan MỚI (sự cố 15/11/2026) --")
+# Tiến trình web đã nạp ns.api.cong_nhan bản cũ (chưa có xem_nhap / dia_chi_the) từ trước khi git pull; request đầu
+# tiên tới màn Tài khoản sau pull nạp tai_khoan bản mới. Trước bản sửa: "cannot import name 'xem_nhap'" → cấp lại mật
+# khẩu (và mọi thao tác tài khoản) chết. Giờ: việc chính vẫn chạy, chỉ phần phụ lùi về mặc định.
+import types  # noqa: E402
+that = sys.modules["ns.api.cong_nhan"]
+cu = types.ModuleType("ns.api.cong_nhan")
+cu.nhan_vien_cua = that.nhan_vien_cua
+sys.modules["ns.api.cong_nhan"] = cu
+setattr(sys.modules["ns.api"], "cong_nhan", cu)
+del sys.modules["ns.api.tai_khoan"]
+nap_moi = None
+try:
+    TK2 = F.nap("ns.api.tai_khoan")
+except ImportError as e:
+    TK2, nap_moi = None, str(e)
+kiem("nạp tai_khoan mới khi cong_nhan còn bản cũ: KHÔNG lỗi import", TK2 is not None, nap_moi)
+if TK2:
+    nap_du_lieu()
+    F.dang_nhap("ql@x")
+    r = TK2.tao("HR-EMP-1")
+    kiem("… tạo tài khoản vẫn chạy; QR thẻ vẫn mang mã chủ thẻ", r.get("mat_khau")
+         and r["url_qr"] == "https://a.example.vn/phieuluong?the=HR-EMP-1", r.get("url_qr"))
+    r = TK2.cap_lai("HR-EMP-1")
+    kiem("… CẤP LẠI MẬT KHẨU vẫn chạy", bool(r.get("mat_khau")) and F.DB["User"][r["user"]]["_mat_khau"] == r["mat_khau"])
+    TK2.khoa("HR-EMP-1", 1)
+    TK2.khoa("HR-EMP-1", 0)
+    kiem("… khoá / mở vẫn chạy", F.DB["User"]["0912345678@sx.local"]["enabled"] == 1)
+    d = TK2.danh_sach()
+    kiem("… danh sách vẫn mở; cờ 'công nhân thấy tạm tính' chưa biết → None (màn hình không nói gì thêm)",
+         d["cong_nhan_xem_nhap"] is None and d["tong_hop"]["co_tk"] >= 1, str(d["cong_nhan_xem_nhap"]))
+sys.modules["ns.api.cong_nhan"] = that
+setattr(sys.modules["ns.api"], "cong_nhan", that)
+del sys.modules["ns.api.tai_khoan"]
+TK = F.nap("ns.api.tai_khoan")
+kiem("tai_khoan không import tên của cong_nhan ở đầu tệp (lấy lúc cần qua _cong_nhan)",
+     not re.search(r"^from ns\.api\.cong_nhan import", open(TK.__file__, encoding="utf-8").read(), re.M))
+
 print("TAIKHOAN-OK" if not hong else f"TAIKHOAN: {hong} HỎNG")
 sys.exit(1 if hong else 0)
