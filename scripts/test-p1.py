@@ -7,8 +7,11 @@ site (scripts/fixtures/salaryday-client-script.js — người dùng gửi 30/11
 cùng phiếu: hàng nghìn phiếu ngẫu nhiên phủ mọi nhánh — Chủ nhật, mùng 1/1, tháng 2, nửa công, làm thêm ≤ 3 / > 3 giờ,
 ăn ca tối, Bình Dương, HR-EMP-00035 / 00045, sát ngưỡng chuyên cần / hỗ trợ ngày công (ngày SX lẻ nửa ngày), thâm niên
 (qua năm), phạt, bảng chấm công trống.
-Khác biệt có chủ đích (SPEC §7, đã duyệt): thâm niên mà THIẾU phiếu tháng trước — JS ra NaN, máy chủ coi tháng thiếu là
-0 công. Cùng file: lệnh tinh_lai_nhap (tính lại phiếu nháp một lượt lúc bật P1) và cảnh báo tham số SX Settings khác JS.
+Khác biệt có chủ đích: (1) SPEC §7 — thâm niên mà THIẾU phiếu tháng trước: JS ra NaN, máy chủ coi tháng thiếu là 0
+công; (2) yêu cầu 30/11/2026 — ngày lễ trong SX Settings → "Ngày tính như Chủ nhật" (mặc định 01/01, 27/07, 24/11) tính
+như Chủ nhật, JS chỉ có 1/1. Phần so với JS chạy máy chủ theo quy tắc của JS (chỉ 1/1); phần ngày lễ kiểm riêng.
+Cùng file: lệnh tinh_lai_nhap (tính lại phiếu nháp một lượt lúc bật P1), cảnh báo tham số SX Settings khác JS, hàm đọc
+ô ngày lễ của ns khớp hàm của app sx (D241).
 Chạy: python3 scripts/test-p1.py   (không có Node → BỎ QUA phần so với JS, vẫn chạy phần còn lại)
 """
 import json
@@ -24,7 +27,8 @@ import fakefrappe as F  # noqa: E402
 
 F.cai()
 SD = F.nap("ns.salaryday")
-TS = SD.tham_so()                         # không có app sx → giá trị gõ cứng trong Client Script
+TS = SD.tham_so()                         # không có app sx → số gõ cứng trong Client Script + ngày lễ mặc định
+TS_JS = dict(TS, NGAY_NHU_CHU_NHAT=SD.JS_NGAY_LE)  # đúng quy tắc của Client Script: ngoài Chủ nhật chỉ 1/1
 GOC = os.path.dirname(os.path.abspath(__file__))
 
 hong = 0
@@ -89,14 +93,15 @@ def phieu_ngau_nhien(rd, i):
     return {"doc": doc, "cong_cu": cong_cu}
 
 
-def tinh_server(muc):
-    """tinh_lai THẬT trên bản sao phiếu; công tháng trước lấy từ "DB" giả giống hệt dữ liệu đưa cho JS."""
+def tinh_server(muc, ts=None):
+    """tinh_lai THẬT trên bản sao phiếu; công tháng trước lấy từ "DB" giả giống hệt dữ liệu đưa cho JS. Mặc định theo
+    quy tắc của JS (TS_JS); truyền TS để tính theo quy tắc ngày lễ mới."""
     F.DB["SalaryDay"] = {}
     for k, v in muc["cong_cu"].items():
         emp, m, y = k.split("|")
         F.them("SalaryDay", f"CU-{k}", employee=emp, month=int(m), year=int(y), congngay=v)
     doc = F.Document("SalaryDay", json.loads(json.dumps(muc["doc"])))
-    SD.tinh_lai(doc, TS)
+    SD.tinh_lai(doc, ts or TS_JS)
     return doc
 
 
@@ -122,17 +127,35 @@ def lech(doc, js):
     return out
 
 
-print("-- tham số: không có SX Settings → đúng số gõ cứng trong Client Script --")
+print("-- tham số: không có SX Settings → số gõ cứng trong Client Script + ngày lễ mặc định --")
 kiem("ăn ca 20.000 · ăn đêm 10.000 · hệ số 1,2 · chuyên cần 200.000 / 300.000 / 1.000.000 · chuẩn 22 · hỗ trợ 70.000 "
      "· thâm niên 5% · tháng cao điểm 11, 12, 1",
      (TS["AN_CA"], TS["AN_DEM"], TS["HE_SO_LE"], TS["CC_DAT"], TS["CC_DU"], TS["CC_DU_CAO_DIEM"], TS["CHUAN"],
       TS["HO_TRO_NGAY"], TS["TY_LE"], SD._thang_cao_diem(TS)) == (20_000, 10_000, 1.2, 200_000, 300_000, 1_000_000, 22,
                                                                   70_000, 0.05, {11, 12, 1}), str(TS))
-kiem("… không tham số nào khác JS", SD.tham_so_khac_js(TS) == [])
+kiem("… khác JS ĐÚNG một chỗ có chủ đích: ngày tính như Chủ nhật 01/01, 27/07, 24/11 (JS chỉ 01/01)",
+     SD.tham_so_khac_js(TS) == [("NGAY_NHU_CHU_NHAT", "01/01, 27/07, 24/11", "01/01")] and SD.tham_so_khac_js(TS_JS) == [],
+     str(SD.tham_so_khac_js(TS)))
 kiem("SX Settings đặt khác JS (vd ăn ca 25.000 cho lương khoán) → đối chiếu cảnh báo rõ khoá + hai số",
-     SD.tham_so_khac_js(dict(TS, AN_CA=25_000.0, THANG_CAO_DIEM="12,1")) == [("AN_CA", 25_000.0, 20_000.0),
+     SD.tham_so_khac_js(dict(TS_JS, AN_CA=25_000.0, THANG_CAO_DIEM="12,1")) == [("AN_CA", 25_000.0, 20_000.0),
                                                                            ("THANG_CAO_DIEM", "12,1", "11,12,1")],
-     str(SD.tham_so_khac_js(dict(TS, AN_CA=25_000.0, THANG_CAO_DIEM="12,1"))))
+     str(SD.tham_so_khac_js(dict(TS_JS, AN_CA=25_000.0, THANG_CAO_DIEM="12,1"))))
+
+import types as _types
+_sx, _sxu = _types.ModuleType("sx"), _types.ModuleType("sx.utils")
+CAI = {"tien_an_ca": "25000", "he_so_ngay_le": 1.5, "ngay_nhu_chu_nhat": " 01/01, 30/04, 01/05 "}
+_sxu.get_settings = lambda: CAI
+sys.modules["sx"], sys.modules["sx.utils"] = _sx, _sxu
+ts_sx = SD.tham_so()
+CAI["ngay_nhu_chu_nhat"] = "   "
+ts_trong = SD.tham_so()
+del sys.modules["sx"], sys.modules["sx.utils"]
+kiem("có app sx: đọc SX Settings — số ép kiểu số, danh sách ngày lễ giữ chữ (bỏ khoảng trắng hai đầu); ô trống / chỉ "
+     "khoảng trắng → mặc định", (ts_sx["AN_CA"], ts_sx["HE_SO_LE"], ts_sx["NGAY_NHU_CHU_NHAT"], ts_trong["NGAY_NHU_CHU_NHAT"])
+     == (25_000.0, 1.5, "01/01, 30/04, 01/05", "01/01, 27/07, 24/11"), str((ts_sx, ts_trong["NGAY_NHU_CHU_NHAT"])))
+kiem("… ngày thêm ở SX Settings (30/04, 01/05) được tính như Chủ nhật; 27/07 không còn trong danh sách thì thôi",
+     SD.la_ngay_nhu_chu_nhat(date(2026, 4, 30), SD.ngay_le_cua(ts_sx))
+     and not SD.la_ngay_nhu_chu_nhat(date(2026, 7, 27), SD.ngay_le_cua(ts_sx)))
 
 if not shutil.which("node"):
     print("-- so với Client Script thật: BỎ QUA (máy này không có Node) --")
@@ -190,6 +213,105 @@ else:
     kiem("thâm niên mà THIẾU phiếu tháng trước: Client Script ra NaN (tổng tiền / thực nhận hỏng); máy chủ coi tháng "
          "thiếu là 0 công — tổng tiền là số thật", k["tongtien"] is None and k["luongthucnhan"] is None
          and float(s.get("tongtien")) > 0 and float(s.get("thamnienthangtruoc")) == 0, str((k["tongtien"], s.get("tongtien"))))
+
+print("\n-- ngày lễ tính như Chủ nhật (yêu cầu 30/11/2026) --")
+LE = [(11, 24), (7, 27)]
+
+
+def co_lam_ngay_le(muc):
+    """Phiếu có đi làm (công / giờ > 0) vào 24/11 hay 27/7 không — 1/1 thì JS cũng đã tính như Chủ nhật."""
+    for r in muc["doc"]["chamcong"]:
+        d = date.fromisoformat(r["ngaycc"])
+        if (d.month, d.day) in LE and d.weekday() != 6 and (r["congngay"] or r["themgio"]):
+            return True
+    return False
+
+
+rd3 = random.Random(2411)
+mau = [phieu_ngau_nhien(rd3, 20000 + i) for i in range(1500)]
+for m in mau:                                  # dồn về tháng 7 / 11 cho có nhiều ngày lễ
+    if rd3.random() < 0.5:
+        th = rd3.choice([7, 11])
+        nam = int(m["doc"]["ngay"][:4])
+        for r in m["doc"]["chamcong"]:
+            d = date.fromisoformat(r["ngaycc"])
+            r["ngaycc"] = date(nam, th, min(d.day, 30)).isoformat()
+        m["doc"]["ngay"] = date(nam, th, 15).isoformat()
+co_le = [m for m in mau if co_lam_ngay_le(m)]
+khong_le = [m for m in mau if not co_lam_ngay_le(m)]
+kiem("phiếu KHÔNG đi làm 24/11 / 27/7: tính theo ngày lễ mới ra y như quy tắc cũ (của JS)",
+     all(not lech(tinh_server(m, TS).as_dict(), tinh_server(m).as_dict()) for m in khong_le), str(len(khong_le)))
+doi = [m for m in co_le if m["doc"]["department"] != "Bình Dương - HGC"
+       and lech(tinh_server(m, TS).as_dict(), tinh_server(m).as_dict())]
+kiem("phiếu CÓ đi làm ngày lễ (ngoài Bình Dương): số đổi theo", len(co_le) >= 50 and len(doi) >= 0.6 * len(
+    [m for m in co_le if m["doc"]["department"] != "Bình Dương - HGC"]), f"{len(co_le)} / {len(doi)}")
+ngay_le = {"doc": {"name": "LE", "employee": "HR-EMP-1", "ngay": "2026-11-25", "department": "Văn phòng - HGC",
+                   "luongcoban": 6_500_000, "ngaysanxuat": 26, "baohiem": 0, "hotro": 0, "thuongkhac": 0, "ancatoi": 0,
+                   "tinhthuongthamnien": 0,
+                   "chamcong": [{"ngaycc": "2026-11-23", "congngay": 1, "themgio": 0},
+                                {"ngaycc": "2026-11-24", "congngay": 1, "themgio": 2}],   # 24/11/2026 là thứ Ba
+                   "bangghiloiphat": []}, "cong_cu": {}}
+moi, cu = tinh_server(ngay_le, TS), tinh_server(ngay_le)
+kiem("24/11/2026 (thứ Ba) đi làm 1 công + 2 giờ: tính như Chủ nhật — công đó vào làm thêm × 1,2 (300.000), lương "
+     "ngày công chỉ còn 23/11 (250.000); quy tắc cũ thì 24/11 là ngày thường",
+     (moi.get("luongngaycong"), moi.get("luonglamthem"), moi.get("lamthem"))
+     == (250_000, 250_000 * (1 + 2 / 8) * 1.2, 1.25)
+     and (cu.get("luongngaycong"), cu.get("luonglamthem")) == (500_000, 250_000 * (2 / 8) * 1.2),
+     str((moi.get("luongngaycong"), moi.get("luonglamthem"), cu.get("luongngaycong"))))
+bd = json.loads(json.dumps(ngay_le))
+bd["doc"]["department"] = "Bình Dương - HGC"
+kiem("Bình Dương - HGC: Chủ nhật vốn không có hệ số → ngày lễ cũng không đổi tiền",
+     not lech(tinh_server(bd, TS).as_dict(), tinh_server(bd).as_dict()))
+rieng = dict(TS, NGAY_NHU_CHU_NHAT="01/01, 17/02/2026")
+tet = json.loads(json.dumps(ngay_le))
+tet["doc"]["chamcong"] = [{"ngaycc": "2026-02-17", "congngay": 1, "themgio": 0}]
+tet["doc"]["ngay"] = "2026-02-20"
+tet25 = json.loads(json.dumps(tet))
+tet25["doc"]["chamcong"][0]["ngaycc"] = "2025-02-17"
+tet25["doc"]["ngay"] = "2025-02-20"
+kiem("ghi riêng năm (17/02/2026 — Tết): chỉ năm 2026 tính như Chủ nhật, 17/02/2025 vẫn ngày thường",
+     tinh_server(tet, rieng).get("luonglamthem") == 300_000 and tinh_server(tet25, rieng).get("luonglamthem") == 0)
+kiem("danh sách để trống / chỉ khoảng trắng ở SX Settings → mặc định 01/01, 27/07, 24/11",
+     SD.ngay_le_cua(dict(TS, NGAY_NHU_CHU_NHAT=""))[:2] == SD.doc_ngay_le("01/01, 27/07, 24/11")[:2])
+t = SD.tien_tung_ngay(F.Document("SalaryDay", json.loads(json.dumps(ngay_le["doc"]))), TS)
+kiem("tiền ước tính từng ngày cùng quy tắc: 24/11 = 300.000 + 75.000 + ăn ca, đánh dấu hệ số",
+     (round(t["ngay"][1]["tong"]), t["ngay"][1]["he_so"], t["ngay"][0]["he_so"]) == (395_000, True, False), str(t["ngay"]))
+
+SX_PL = os.path.join(GOC, "..", "..", "sx", "sx", "sx", "doctype", "sx_phieu_luong", "sx_phieu_luong.py")
+if not os.path.exists(SX_PL):
+    print("-- hàm đọc ô ngày lễ của app sx: BỎ QUA (không có mã nguồn sx bên cạnh) --")
+else:
+    import ast
+    import re as _re
+    nguon = open(SX_PL, encoding="utf-8").read()
+    fn = next(n for n in ast.parse(nguon).body if isinstance(n, ast.FunctionDef) and n.name == "doc_ngay_he_so")
+    khong_gian = {"re": _re, "date": date}
+    exec(compile(ast.Module(body=[fn], type_ignores=[]), SX_PL, "exec"), khong_gian)
+    sx_doc = khong_gian["doc_ngay_he_so"]
+    rd4 = random.Random(1)
+    manh = ["01/01", "27/07", "24/11", "29/02", "31/04", "17/02/2026", "1-1", "24.11", "24/111", "32/01", "05/13",
+            "29/02/2027", "29/02/2028", "abc", "", " ", "\n", ";", ",", "7/7/2026", "12/12/12"]
+    chuoi = [", ".join(rd4.choice(manh) for _ in range(rd4.randint(0, 6))) for _ in range(500)]
+    chuoi += [rd4.choice(["; ", ",", "\n", "  "]).join(rd4.choice(manh) for _ in range(4)) for _ in range(200)]
+    kiem("hàm đọc ô của ns = hàm của app sx (D241) trên 700 chuỗi (mọi năm / riêng năm / mục sai / dấu ngăn)",
+         all(SD._doc_ngay_le_ns(c) == sx_doc(c) for c in chuoi))
+
+print("\n-- doi_chieu (kiểm port trước khi bật) vẫn so theo quy tắc JS --")
+F.don_dep()
+duyet = json.loads(json.dumps(ngay_le["doc"]))
+duyet.update(name="PLC-DUYET", docstatus=1, month=11, year=2026)
+dj = F.Document("SalaryDay", json.loads(json.dumps(duyet)))
+SD.tinh_lai(dj, TS_JS)                                   # số trên phiếu = Client Script tính (24/11 là ngày thường)
+F.them("SalaryDay", "PLC-DUYET", **{k: v for k, v in dj.as_dict().items() if k != "name"})
+import io
+from contextlib import redirect_stdout
+_out = io.StringIO()
+with redirect_stdout(_out):
+    dc = SD.doi_chieu(11, 2026)
+kiem("phiếu đã duyệt có đi làm 24/11, số do Client Script tính → đối chiếu KHỚP (ngày lễ mới không bị tính là lệch port)",
+     dc["khop"] == 1 and not dc["lech"] and not dc["lech_tham_nien"], str(dc["lech"])[:300])
+kiem("… và in rõ: đối chiếu theo quy tắc JS, bật P1 thì máy chủ tính thêm 27/07, 24/11",
+     "Đối chiếu theo quy tắc JS" in _out.getvalue() and "01/01, 27/07, 24/11" in _out.getvalue(), _out.getvalue()[-300:])
 
 print("\n-- tinh_lai_nhap: tính lại một lượt phiếu NHÁP lúc bật P1 --")
 F.don_dep()

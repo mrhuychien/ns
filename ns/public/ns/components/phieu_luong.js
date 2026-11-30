@@ -44,6 +44,9 @@ const msCua = (iso) => {
 };
 const isoCua = (ms) => new Date(ms).toISOString().slice(0, 10);
 const thuCua = (ms) => (new Date(ms).getUTCDay() + 6) % 7; // 0 = Thứ 2 … 6 = Chủ nhật
+// Ngày tính như Chủ nhật (ngày lễ — SX Settings → "Ngày tính như Chủ nhật"): khoán ghi hệ số số (1,2) lên dòng ngày, công
+// nhật ghi cờ he_so (ns.salaryday.tien_tung_ngay). Chủ nhật thật xét riêng theo thứ.
+const laNgayLe = (x) => !!x && x.thu !== 'Chủ nhật' && (x.he_so === true || Number(x.he_so) > 1);
 
 /** Một ô ngày. Công khoán: THU NHẬP NGÀY của phiếu (thu_nhap_ngay = lương SP × hệ số + tiền ăn, nguyên số). Công nhật:
  * TIỀN ƯỚC TÍNH của ngày (server tách bằng đúng công thức tháng — ns.salaryday.tien_tung_ngay) + giờ làm thêm; server
@@ -53,7 +56,7 @@ function oNgay(p, ms, x) {
     const d = new Date(ms);
     const iso = isoCua(ms);
     const nhan = d.getUTCMonth() + 1 === p.thang ? String(d.getUTCDate()) : `${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
-    const cn = thuCua(ms) === 6 ? ' ns-pl-lich-cn' : '';
+    const cn = thuCua(ms) === 6 || laNgayLe(x) ? ' ns-pl-lich-cn' : '';
     let giua = '';
     let lop = '';
     let moTa = '';
@@ -101,12 +104,13 @@ export function lichHtml(p) {
     for (let ms = tu; ms <= den; ms += NGAY_MS) o.push(oNgay(p, ms, theoNgay.get(ms)));
     const u = !khoan && p.uoc_tinh;
     const ten = khoan ? 'Lịch thu nhập từng ngày' : u ? 'Lịch thu nhập từng ngày (ước tính)' : 'Lịch công từng ngày';
+    const coLe = [...theoNgay.values()].some(laNgayLe);
     const chu = khoan ? 'Số trong ô: k = nghìn đồng, tr = triệu đồng (312,5k = 312.500 đ).'
         : u ? 'Số trong ô: tiền ước tính của ngày = ngày công + làm thêm + ăn ca, theo bảng chấm công (k = nghìn đồng). Chuyên cần, hỗ trợ, thưởng… tính theo tháng.'
             : 'Số trong ô là công · giờ làm thêm. Tiền công nhật tính cả tháng (Lương ngày công, Lương làm thêm ở trên).';
     return `<div class="ns-pl-muc">${ten}</div>
         <div class="ns-pl-lich" role="group" aria-label="${esc(ten)} tháng ${esc(p.thang)}/${esc(p.nam)}">${o.join('')}</div>
-        <div class="ns-pl-lich-chu">${chu} Bấm một ngày để xem chi tiết ngày đó.</div>
+        <div class="ns-pl-lich-chu">${chu}${coLe ? ' Số đỏ: Chủ nhật và ngày lễ tính như Chủ nhật.' : ''} Bấm một ngày để xem chi tiết ngày đó.</div>
         ${u ? tongUocTinh(u) : ''}`;
 }
 
@@ -165,7 +169,8 @@ export function veNgayKhoan(x, coLich = false) {
     return `<tbody class="ns-pl-ngay-nhom">
         <tr class="ns-pl-ngay-dau"${x.ngay ? ` data-pl-ngay="${esc(x.ngay)}"` : ''}><td colspan="4">${
     coLich === true ? '<button type="button" class="ns-pl-ve-lich" data-pl-den="lich" aria-label="Về lịch">↑ Lịch</button>' : ''}<b>${
-    esc(ngayThang(x.ngay))}${x.thu ? ` · ${esc(x.thu)}` : ''}</b>${an ? ` <span class="ns-pl-phu">· ${esc(an)}</span>` : ''}</td></tr>
+    esc(ngayThang(x.ngay))}${x.thu ? ` · ${esc(x.thu)}` : ''}</b>${laNgayLe(x) ? ' <span class="ns-pl-le">· tính như Chủ nhật</span>' : ''}${
+    an ? ` <span class="ns-pl-phu">· ${esc(an)}</span>` : ''}</td></tr>
         ${(x.sp || []).map((r) => `<tr>
             <td>${esc(r.ten || '')}${r.cach_lam ? ` <span class="ns-pl-phu">· ${esc(r.cach_lam)}</span>` : ''}</td>
             <td>${r.theo_gio ? `${formatNumber(r.so_luong, 2)}&nbsp;giờ` : formatNumber(r.so_luong)}</td>
@@ -180,9 +185,10 @@ export function veNgayKhoan(x, coLich = false) {
  * server có ước tính (u = p.uoc_tinh), kèm dòng cách ước tính bên dưới. */
 function bangChamCong(ngay, u) {
     return `<table class="ns-pl-ngay ns-pl-cc"><thead><tr><th>Ngày</th><th>Công</th><th>Thêm giờ</th>${u ? '<th>Tiền ước tính</th>' : ''}</tr></thead><tbody>
-        ${ngay.map((x) => `<tr class="${x.thu === 'Chủ nhật' ? 'ns-pl-cn' : ''}${!x.cong && !x.them_gio ? ' ns-pl-trong' : ''}"${
+        ${ngay.map((x) => `<tr class="${x.thu === 'Chủ nhật' || laNgayLe(x) ? 'ns-pl-cn' : ''}${!x.cong && !x.them_gio ? ' ns-pl-trong' : ''}"${
     x.ngay ? ` data-pl-ngay="${esc(x.ngay)}"` : ''}>
-            <td><b>${esc(ngayThang(x.ngay))}</b>${x.thu ? ` <span class="ns-pl-phu">· ${esc(x.thu)}</span>` : ''}</td>
+            <td><b>${esc(ngayThang(x.ngay))}</b>${x.thu ? ` <span class="ns-pl-phu">· ${esc(x.thu)}</span>` : ''}${
+    laNgayLe(x) ? ' <span class="ns-pl-le">· như Chủ nhật</span>' : ''}</td>
             <td>${x.cong ? formatNumber(x.cong, 2) : '–'}</td>
             <td>${x.them_gio ? `${formatNumber(x.them_gio, 2)}&nbsp;giờ` : '–'}</td>${
     u ? `<td>${x.tien ? `${so(x.tien)}${x.he_so ? ` <span class="ns-pl-phu">×${formatNumber(u.he_so_le, 2)}</span>` : ''}` : '–'}</td>` : ''}</tr>`).join('')}

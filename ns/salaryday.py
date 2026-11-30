@@ -16,8 +16,16 @@ nháp của tháng đang chạy (hook chỉ tính ở lần lưu kế tiếp c�
 
 Đúng-như-JS được kiểm bằng cách chạy NGUYÊN Client Script của site (scripts/fixtures/salaryday-client-script.js) bằng
 Node trên hàng nghìn phiếu ngẫu nhiên và so từng ô với tinh_lai — scripts/test-p1.py.
+
+═══ KHÁC Client Script CÓ CHỦ ĐÍCH (yêu cầu 30/11/2026: "công nhật tính mấy ngày nghỉ lễ như Chủ nhật") ═══
+JS chỉ coi Chủ nhật + mùng 1/1 (gõ cứng) là ngày làm thêm (công × hệ số). Máy chủ coi Chủ nhật + MỌI ngày trong
+SX Settings → "Ngày tính như Chủ nhật" — CÙNG danh sách lương khoán dùng (sx D241; mặc định 01/01, 27/07, 24/11; dd/mm =
+mọi năm, dd/mm/yyyy = riêng năm). Ngày đó tính đúng như một ngày Chủ nhật ở mọi chỗ của công thức. doi_chieu (kiểm port)
+vẫn so theo quy tắc của JS (chỉ 1/1) để không lẫn hai chuyện.
 """
 import math
+import re
+from datetime import date
 
 import frappe
 from frappe.utils import cint, flt, getdate
@@ -33,7 +41,11 @@ FALLBACK = {
     "HO_TRO_NGAY": 70000,
     "TY_LE": 0.05,
     "THANG_CAO_DIEM": "11,12,1",
+    # Không có trong JS (JS gõ cứng mùng 1/1) — danh sách chung với lương khoán, xem docstring đầu tệp
+    "NGAY_NHU_CHU_NHAT": "01/01, 27/07, 24/11",
 }
+JS_NGAY_LE = "01/01"          # quy tắc của Client Script: ngoài Chủ nhật chỉ có mùng 1/1
+CHU = ("THANG_CAO_DIEM", "NGAY_NHU_CHU_NHAT")      # tham số dạng chữ (không ép số)
 MAP_SX = {
     "AN_CA": "tien_an_ca",
     "AN_DEM": "tien_an_dem",
@@ -45,6 +57,7 @@ MAP_SX = {
     "HO_TRO_NGAY": "ho_tro_ngay_cong",
     "TY_LE": "ty_le_tham_nien",
     "THANG_CAO_DIEM": "thang_cao_diem",
+    "NGAY_NHU_CHU_NHAT": "ngay_nhu_chu_nhat",
 }
 FIELD_TIEN = [
     "luongngaycong", "luonglamthem", "anca", "chuyencan", "hotrongaycong",
@@ -65,23 +78,70 @@ def tham_so():
     if s is not None:
         for k, sx_key in MAP_SX.items():
             v = s.get(sx_key) if hasattr(s, "get") else getattr(s, sx_key, None)
-            if v not in (None, ""):
-                out[k] = v
+            if v is not None and str(v).strip():
+                out[k] = str(v).strip() if k in CHU else v
     for k in out:
-        if k != "THANG_CAO_DIEM":
+        if k not in CHU:
             out[k] = flt(out[k])
     return out
+
+
+def _doc_ngay_le_ns(chuoi):
+    """Bản chép của sx `doc_ngay_he_so` (D241) — chỉ dùng khi app sx không có hàm đó (bản cũ / không cài).
+    scripts/test-p1.py so hai bản trên nhiều chuỗi khi có mã nguồn sx bên cạnh."""
+    hang_nam, rieng, sai = set(), set(), []
+    for muc in re.split(r"[,;\s]+", str(chuoi or "")):
+        if not muc:
+            continue
+        m = re.fullmatch(r"(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{4}))?", muc)
+        try:
+            if not m:
+                raise ValueError(muc)
+            ngay, thang = int(m[1]), int(m[2])
+            if m[3]:
+                rieng.add(date(int(m[3]), thang, ngay))
+            else:
+                date(2000, thang, ngay)          # ngày có thật không — năm 2000 nhuận nên 29/02 qua
+                hang_nam.add((ngay, thang))
+        except ValueError:
+            sai.append(muc)
+    return hang_nam, rieng, sai
+
+
+def doc_ngay_le(chuoi):
+    """Ô "Ngày tính như Chủ nhật" → (mọi năm {(ngày, tháng)}, riêng năm {date}, mục sai). Dùng ĐÚNG hàm đọc ô của app sx
+    (lương khoán) để hai loại lương hiểu ô giống hệt nhau; app sx chưa có hàm → bản chép trong ns."""
+    try:
+        from sx.sx.doctype.sx_phieu_luong.sx_phieu_luong import doc_ngay_he_so  # type: ignore
+    except Exception:
+        doc_ngay_he_so = _doc_ngay_le_ns
+    return doc_ngay_he_so(chuoi)
+
+
+def ngay_le_cua(ts):
+    """Danh sách ngày tính như Chủ nhật của bộ tham số (đọc sẵn một lần cho cả phiếu)."""
+    return doc_ngay_le(ts.get("NGAY_NHU_CHU_NHAT") or FALLBACK["NGAY_NHU_CHU_NHAT"])
+
+
+def la_ngay_nhu_chu_nhat(dd, ngay_le):
+    """Ngày (không tính Chủ nhật — Chủ nhật xét riêng như JS) có trong danh sách ngày tính như Chủ nhật không."""
+    hang_nam, rieng, _sai = ngay_le
+    return (dd.day, dd.month) in hang_nam or dd in rieng
 
 
 def tham_so_khac_js(ts=None):
     """Tham số đang dùng KHÁC giá trị gõ cứng trong Client Script (FALLBACK) — vd ai đó đổi tiền ăn ca ở SX Settings
     cho lương khoán thì lương công nhật tính phía máy chủ cũng đổi theo. [(khoá, đang dùng, JS)]; rỗng = y như JS."""
     ts = ts or tham_so()
-    js = {k: (v if k == "THANG_CAO_DIEM" else flt(v)) for k, v in FALLBACK.items()}
+    js = {k: (v if k in CHU else flt(v)) for k, v in FALLBACK.items()}
+    js["NGAY_NHU_CHU_NHAT"] = JS_NGAY_LE
     out = []
     for k, v in ts.items():
         if k == "THANG_CAO_DIEM":
             if _thang_cao_diem(ts) != _thang_cao_diem(js):
+                out.append((k, v, js[k]))
+        elif k == "NGAY_NHU_CHU_NHAT":
+            if ngay_le_cua(ts)[:2] != doc_ngay_le(JS_NGAY_LE)[:2]:
                 out.append((k, v, js[k]))
         elif abs(flt(v) - js[k]) > 1e-9:
             out.append((k, v, js[k]))
@@ -134,16 +194,18 @@ def tinh_lai(doc, ts=None):
         return  # không tính gì, giống JS
 
     congngay = lamthemgio = anchinh = anthem = conglamthem = congchunhat = congbd = 0.0
+    ngay_le = ngay_le_cua(ts)
     for row in rows:
-        cn = mung1 = False
+        cn = le = False
         if row.get("ngaycc"):
             dd = getdate(row.ngaycc)
             cn = dd.weekday() == 6  # Chủ nhật
-            mung1 = dd.day == 1 and dd.month == 1
+            # JS: mùng 1/1 gõ cứng. Từ 30/11/2026: mọi ngày ở SX Settings → "Ngày tính như Chủ nhật" (docstring đầu tệp)
+            le = la_ngay_nhu_chu_nhat(dd, ngay_le)
         cong = flt(row.get("congngay"))
         them = flt(row.get("themgio"))
         congbd += math.floor(cong)
-        if cn or mung1:
+        if cn or le:
             conglamthem += cong
             congchunhat += cong
         else:
@@ -254,13 +316,14 @@ def tien_tung_ngay(doc, ts=None):
     khong_an = emp == "HR-EMP-00035"                               # chép từ Client Script: tienanca = 0
     gio_chuan = 8.5 if emp == "HR-EMP-00045" else 8.0              # chép từ Client Script: lamthemgio / 8.5
     don_gia = luongcoban / 26
+    ngay_le = ngay_le_cua(ts)
     ngay = []
     for row in rows:
-        cn = mung1 = False
+        cn = le = False
         if row.get("ngaycc"):
             dd = getdate(row.ngaycc)
             cn = dd.weekday() == 6
-            mung1 = dd.day == 1 and dd.month == 1
+            le = la_ngay_nhu_chu_nhat(dd, ngay_le)
         cong = flt(row.get("congngay"))
         them = flt(row.get("themgio"))
         if binh_duong:
@@ -268,13 +331,13 @@ def tien_tung_ngay(doc, ts=None):
             luong, lam_them = don_gia * cong, don_gia * them / 8
             an = math.floor(cong) * AN_CA
         else:
-            luong = don_gia * cong * (HE_SO_LE if (cn or mung1) else 1)
+            luong = don_gia * cong * (HE_SO_LE if (cn or le) else 1)
             lam_them = don_gia * them / gio_chuan * HE_SO_LE
             an = (AN_CA if cong == 1 else 0.0) + (an_dem if them > 3 else 0.0)
         if khong_an:
             an = 0.0
         ngay.append({"luong": luong, "lam_them": lam_them, "an": an, "tong": luong + lam_them + an,
-                     "he_so": bool((cn or mung1) and not binh_duong)})
+                     "he_so": bool((cn or le) and not binh_duong)})
     return {
         "ngay": ngay, "don_gia_cong": don_gia, "gio_chuan": 8.0 if binh_duong else gio_chuan,
         "he_so_le": 1.0 if binh_duong else HE_SO_LE, "an_ca": 0.0 if khong_an else AN_CA,
@@ -303,9 +366,11 @@ def doi_chieu(thang, nam, in_bang=True):
 
     Với mọi SalaryDay docstatus=1 của tháng: chạy tinh_lai trên bản trong bộ nhớ (không save),
     so từng field tiền, in bảng lệch. Phiếu tinhthuongthamnien=1 chỉ lệch đúng phần thâm niên
-    được liệt kê riêng để mrhuychien kiểm."""
+    được liệt kê riêng để mrhuychien kiểm.
+    Kiểm PORT nên so theo đúng quy tắc của Client Script: ngoài Chủ nhật chỉ mùng 1/1 (JS_NGAY_LE) — ngày lễ thêm từ
+    30/11/2026 (SX Settings → Ngày tính như Chủ nhật) là đổi có chủ đích, không tính là lệch."""
     thang, nam = cint(thang), cint(nam)
-    ts = tham_so()
+    ts = dict(tham_so(), NGAY_NHU_CHU_NHAT=JS_NGAY_LE)
     names = frappe.get_all("SalaryDay", filters={"docstatus": 1, "month": thang, "year": nam}, pluck="name",
                            order_by="employee asc", limit_page_length=0)
     lech, lech_tham_nien, khop = [], [], 0
@@ -339,6 +404,9 @@ def doi_chieu(thang, nam, in_bang=True):
         print("\nTham số dùng:", {k: v for k, v in ts.items()})
         for k, v, js in tham_so_khac_js(ts):
             print(f"⚠ {k} = {v} — KHÁC Client Script ({js}): SX Settings đang đặt khác số gõ cứng trong JS")
+        le = tham_so().get("NGAY_NHU_CHU_NHAT")
+        print(f"(Đối chiếu theo quy tắc JS: ngày tính như Chủ nhật = Chủ nhật + {JS_NGAY_LE}. Bật P1 thì máy chủ tính "
+              f"Chủ nhật + {le} — SX Settings → Ngày tính như Chủ nhật.)")
     return {"thang": thang, "nam": nam, "so_phieu": len(names), "khop": khop, "lech": lech, "lech_tham_nien": lech_tham_nien,
             "tham_so": ts, "tham_so_khac_js": tham_so_khac_js(ts)}
 

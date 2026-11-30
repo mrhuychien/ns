@@ -263,6 +263,7 @@ body > .web-footer, body > footer, .navbar.navbar-light, .page-footer { display:
 .ns-pl-row-phu .ns-pl-row-ten, .ns-pl-row-phu .ns-pl-row-so { color: var(--ns-text-2); font-weight: 500; font-size: .82rem; }
 .ns-pl-phu { font-size: .75rem; color: var(--ns-text-3); font-weight: 400; }
 .ns-pl-canh { color: #b45309; font-weight: 600; }
+.ns-pl-le { font-size: .72rem; color: #dc2626; font-weight: 600; white-space: nowrap; }   /* ngày lễ tính như Chủ nhật */
 .ns-pl-ghichu { white-space: pre-wrap; font-size: .85rem; color: var(--ns-text-2); }
 .ns-pl-ngay { width: 100%; border-collapse: collapse; font-size: .82rem; }
 .ns-pl-ngay th { position: sticky; top: var(--ns-header-h); z-index: 2; background: var(--ns-surface-2); font-size: .64rem; font-weight: 700;

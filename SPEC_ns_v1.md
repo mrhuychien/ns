@@ -326,6 +326,11 @@ Một khác biệt kỹ thuật không tránh được: JS tra thâm niên **b�
 
 Sau khi bật: Client Script giữ nguyên chạy song song 1 tháng (kết quả trùng, vô hại), rồi mới disable Client Script.
 
+**Thay đổi được duyệt sau (30/11/2026, chủ xưởng):** "công nhật tính mấy ngày nghỉ lễ như Chủ nhật". Máy chủ thay mùng
+1/1 gõ cứng bằng danh sách SX Settings → "Ngày tính như Chủ nhật" (chung với lương khoán — sx D241; mặc định 01/01,
+27/07, 24/11): ngày đó tính y như Chủ nhật ở mọi chỗ của công thức. `doi_chieu` vẫn so theo quy tắc JS (chỉ 1/1). Vì hai
+bên cố ý khác nhau ở ngày lễ, tắt Client Script ngay sau khi bật P1 và thử /chamcong2 (không chờ 1 tháng).
+
 **v1.1 (sau khi P1 ổn):** sửa inline trên lưới lương với phiếu nháp — đặt hàng loạt `ngaysanxuat` cho cả bộ phận, sửa `thuongkhac`, `ancatoi`.
 
 ---

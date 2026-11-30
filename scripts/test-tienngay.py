@@ -59,6 +59,11 @@ kiem("Chủ nhật đủ công: 250.000 × 1,2 + ăn ca = 320.000", ngay1(dict(n
      == {"luong": 300_000, "lam_them": 0, "an": 20_000, "tong": 320_000})
 kiem("mùng 1/1 (Thứ 5) tính như Chủ nhật", ngay1(dict(ngaycc=D(2026, 1, 1), congngay=1, themgio=0), month=1)["tong"]
      == 320_000)
+kiem("ngày lễ trong danh sách (24/11/2026 — thứ Ba) tính như Chủ nhật: 300.000 + ăn ca",
+     ngay1(dict(ngaycc=D(2026, 11, 24), congngay=1, themgio=0), month=11)["tong"] == 320_000)
+kiem("… theo quy tắc cũ của Client Script (chỉ 1/1) thì là ngày thường: 270.000",
+     ngay1(dict(ngaycc=D(2026, 11, 24), congngay=1, themgio=0), dict(TS, NGAY_NHU_CHU_NHAT=SD.JS_NGAY_LE),
+           month=11)["tong"] == 270_000)
 kiem("nửa công: 125.000, KHÔNG ăn ca (ăn ca chỉ ngày đủ 1 công)",
      ngay1(dict(ngaycc=D(2026, 10, 3), congngay=0.5, themgio=0)) == {"luong": 125_000, "lam_them": 0, "an": 0,
                                                                     "tong": 125_000})
@@ -105,7 +110,7 @@ for bd, emp, ancatoi, thang1 in TO_HOP:        # Bình Dương × mã đặc bi�
         doc = phieu(rows, month=thang, year=nam, employee=emp, ancatoi=ancatoi,
                     department="Bình Dương - HGC" if bd else rd.choice(["Văn phòng - HGC", "Công khoán - HGC", None]),
                     luongcoban=rd.choice([5_200_000, 6_500_000, 7_150_000, 9_000_000]))
-        ts = rd.choice([TS, ts2])
+        ts = rd.choice([TS, ts2, dict(TS, NGAY_NHU_CHU_NHAT=SD.JS_NGAY_LE), dict(ts2, NGAY_NHU_CHU_NHAT="27/07, 24/11/2026")])
         lnc, llt, anca = ba_khoan(doc, ts)
         t = SD.tien_tung_ngay(doc, ts)
         ok = (len(t["ngay"]) == len(rows)

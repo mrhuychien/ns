@@ -125,7 +125,8 @@ def seed():
     F.them("SalaryDay", "PLC-0011", employee="HR-EMP-00002", month=11, year=2026, docstatus=0, status="",
            ngaysanxuat=0, congngay=8, lamthem=0, luongcoban=6_500_000, luongngaycong=2_000_000, anca=160_000,
            tongtien=2_160_000, tongkhautru=0, luongthucnhan=2_160_000, luongck=0,
-           chamcong=[dict(ngaycc=D(2026, 11, d), congngay=1, themgio=0) for d in range(2, 13) if d != 8],
+           # 24/11 (thứ Ba) là ngày lễ tính như Chủ nhật (SX Settings mặc định 01/01, 27/07, 24/11)
+           chamcong=[dict(ngaycc=D(2026, 11, d), congngay=1, themgio=0) for d in [*range(2, 13), 24] if d != 8],
            bangghiloiphat=[])
 
 

@@ -128,9 +128,21 @@ Script chép nguyên từ Desk (người dùng gửi 30/11/2026); `scripts/test-
 Desk: `frappe.call` trả về sau → Lưu lần 2) trên 2.000 phiếu ngẫu nhiên phủ mọi nhánh (Chủ nhật, 1/1, tháng 2, nửa công,
 làm thêm quanh 3 giờ, ăn ca tối, Bình Dương, HR-EMP-00035 / 00045, ba mức chuyên cần kể cả tháng cao điểm 11, 12, 1, hỗ
 trợ ngày công, thâm niên qua năm, phạt, bảng trống, trình duyệt múi giờ khác) và so **từng ô tiền** với `tinh_lai`:
-không lệch. Thử phá 13/13. Khác biệt duy nhất (có chủ đích, SPEC §7): tích thâm niên mà **thiếu phiếu tháng trước** —
-Client Script ra NaN (tổng tiền hỏng), máy chủ coi tháng thiếu là 0 công. Client Script trên site đổi thì chép lại vào
-fixture rồi chạy `python3 scripts/test-p1.py`.
+không lệch. Thử phá 13/13. Client Script trên site đổi thì chép lại vào fixture rồi chạy `python3 scripts/test-p1.py`.
+
+**Khác Client Script có chủ đích** (chỉ hai chỗ):
+- **Ngày lễ tính như Chủ nhật** (yêu cầu 30/11/2026): JS chỉ coi Chủ nhật + mùng 1/1 (gõ cứng) là ngày nhân hệ số. Máy chủ
+  coi Chủ nhật + **mọi ngày ở SX Settings → "Ngày tính như Chủ nhật"** — CÙNG danh sách lương khoán dùng (app sx D241,
+  mặc định `01/01, 27/07, 24/11`; `dd/mm` = mọi năm, `dd/mm/yyyy` = riêng năm, vd Tết `17/02/2026`). Ngày đó tính y như
+  một Chủ nhật ở mọi chỗ của công thức: công vào *làm thêm* × hệ số (ngày lễ đi làm 1 công = 250.000 × 1,2 = 300.000 với
+  lương cơ bản 6.500.000), các ngưỡng chuyên cần / hỗ trợ ngày công / thâm niên xét như Chủ nhật; Bình Dương - HGC
+  không có hệ số Chủ nhật nên ngày lễ cũng không đổi tiền. Đọc ô bằng đúng hàm của app sx (hai loại lương hiểu ô giống
+  hệt — test so bản chép trong ns với hàm sx trên 700 chuỗi). Thêm ngày lễ (30/04, 01/05, 02/09, Tết…) = sửa ô đó ở SX
+  Settings, áp cho cả hai loại lương từ lần tính sau.
+- Tích thâm niên mà **thiếu phiếu tháng trước** (SPEC §7): Client Script ra NaN (tổng tiền hỏng), máy chủ coi tháng thiếu
+  là 0 công.
+
+`doi_chieu` (kiểm port trước khi bật) so theo **quy tắc của JS** (chỉ 1/1) để ngày lễ mới không bị báo là lệch port.
 
 **Tham số**: hằng số đọc từ `SX Settings` (cùng chỗ lương khoán) với giá trị mặc định = số gõ cứng trong JS (ăn ca
 20.000, ăn đêm 10.000, hệ số 1,2, chuyên cần 200.000 / 300.000 / 1.000.000, chuẩn 22, hỗ trợ 70.000, thâm niên 5%, cao
@@ -151,8 +163,9 @@ bench restart
 bench --site site1.local execute ns.salaryday.tinh_lai_nhap --kwargs "{'thang':11,'nam':2026}"          # xem trước
 bench --site site1.local execute ns.salaryday.tinh_lai_nhap --kwargs "{'thang':11,'nam':2026,'luu':1}"  # lưu thật
 # 4) Thử: sửa 1 ô công trên /chamcong2 → mở phiếu đó trên Desk: tiền đã đúng, không cần bấm Lưu.
-# 5) Client Script SalaryDay giữ chạy song song 1 tháng (ra cùng số, vô hại), rồi Desk → Client Script → SalaryDay →
-#    bỏ tích Enabled.
+# 5) Tắt Client Script: Desk → Client Script → SalaryDay → bỏ tích Enabled. (Để chạy song song vẫn vô hại — máy chủ tính
+#    lại lúc lưu và số máy chủ là số được ghi — nhưng ngày lễ hai bên CỐ Ý khác nhau, form có thể hiện số của JS trước
+#    khi bấm Lưu, dễ nhầm.)
 ```
 
 `tinh_lai_nhap`: chỉ phiếu nháp của tháng (đã duyệt / huỷ không đụng); lưu thật đòi P1 đang bật; phiếu lỗi khi lưu được
@@ -177,7 +190,8 @@ Thứ tự như phiếu giấy (thẻ Phiếu lương của sx):
   (1 công = lương cơ bản ÷ 26, Chủ nhật / mùng 1/1 × hệ số, 1 giờ làm thêm, ăn ca / ăn đêm — số của chính phiếu). Phiếu
   chưa có lương cơ bản thì không ước tính (ghi công như cũ). Ô có số là nút: **bấm → cuộn tới đúng ngày đó** ở bảng Từng
   ngày / Chấm công (dừng ngay dưới đầu cột đang dính, nháy vàng); đầu mỗi ngày khoán có **↑ Lịch** để quay lên. Chạy cả
-  trong modal Xem phiếu (khung cuộn riêng).
+  trong modal Xem phiếu (khung cuộn riêng). Ngày lễ tính như Chủ nhật (khoán: hệ số trên dòng ngày; công nhật: theo P1)
+  số đỏ như Chủ nhật, bảng ghi *tính như Chủ nhật*.
 - **Khấu trừ** — luôn có, kể cả 0 đồng: **Bảo hiểm xã hội** (`bao_hiem` / `baohiem` của phiếu), **Các khoản phạt** + từng
   lỗi ngay bên dưới (lý do, số lượng × giá), **Tổng khấu trừ**. Đúng hai khoản controller sx / Client Script cộng vào
   tổng khấu trừ; phiếu cũ sửa tay mà tổng lệch → phần lệch hiện thành *Khấu trừ khác* (không sửa số phiếu). Màn nhân sự

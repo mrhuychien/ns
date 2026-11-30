@@ -237,11 +237,17 @@ try {
             && t11.includes('Tiền công nhật được tính lại khi phòng lương cập nhật phiếu — có thể chưa gồm những ngày công mới chấm. Lịch bên dưới đã ước tính tiền theo bảng chấm công mới nhất.')
             && t11.includes('2.160.000 đ'), t11.slice(0, 400));
         const o11n = await oLich(p);
-        kiem('… lịch ước tính cả những ngày MỚI chấm (phiếu chưa tính lại): mỗi ngày đủ công 270k',
-            o11n.filter((x) => x.nut).map((x) => x.chu).join() === '2|270k,3|270k,4|270k,5|270k,6|270k,7|270k,9|270k,10|270k,11|270k,12|270k',
+        kiem('… lịch ước tính cả những ngày MỚI chấm (phiếu chưa tính lại): mỗi ngày đủ công 270k; 24/11 (ngày lễ) 320k',
+            o11n.filter((x) => x.nut).map((x) => x.chu).join() === '2|270k,3|270k,4|270k,5|270k,6|270k,7|270k,9|270k,10|270k,11|270k,12|270k,24|320k',
             JSON.stringify(o11n.filter((x) => x.nut).map((x) => x.chu)));
-        kiem('… "Cộng các ngày" 2.700.000 đ LỆCH phiếu (2.160.000 đ) → nói rõ tiền được trả là số trên phiếu',
-            gon(await p.textContent('#cn-phieu .ns-pl-lich-tong.ns-pl-lech')) === 'Cộng các ngày: 2.700.000 đ · phiếu đang ghi 2.160.000 đ cho ba khoản này (chưa tính lại theo chấm công mới, hoặc có điều chỉnh tay) — tiền được trả là số trên phiếu.');
+        kiem('… ngày lễ 24/11 (thứ Ba) số đỏ như Chủ nhật, có chú thích; ngày thường không đỏ',
+            o11n.find((x) => x.den === '2026-11-24').lop.includes('ns-pl-lich-cn') && !o11n.find((x) => x.chu.split('|')[0] === '23').lop.includes('ns-pl-lich-cn') && o11n.find((x) => x.chu.split('|')[0] === '22').lop.includes('ns-pl-lich-cn')
+            && gon(await p.textContent('#cn-phieu .ns-pl-lich-chu')).includes('Số đỏ: Chủ nhật và ngày lễ tính như Chủ nhật.'));
+        const le24 = await p.$eval('#cn-phieu [data-pl-ngay="2026-11-24"]', (r) => [r.className, [...r.cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim())]);
+        kiem('… bảng chấm công: dòng 24/11 tô như Chủ nhật, ghi "như Chủ nhật", tiền ×1,2',
+            le24[0].includes('ns-pl-cn') && JSON.stringify(le24[1]) === JSON.stringify(['24/11 · Thứ 3 · như Chủ nhật', '1', '–', '320.000 ×1,2']), JSON.stringify(le24));
+        kiem('… "Cộng các ngày" 3.020.000 đ LỆCH phiếu (2.160.000 đ) → nói rõ tiền được trả là số trên phiếu',
+            gon(await p.textContent('#cn-phieu .ns-pl-lich-tong.ns-pl-lech')) === 'Cộng các ngày: 3.020.000 đ · phiếu đang ghi 2.160.000 đ cho ba khoản này (chưa tính lại theo chấm công mới, hoặc có điều chỉnh tay) — tiền được trả là số trên phiếu.');
         await chup(p, 'cn-nhat-t11-tam-tinh');
         await p.click('#cn-lui');
         await p.waitForFunction(() => document.querySelector('.ns-pl-tong-chinh b')?.textContent.includes('6.950.000'));
