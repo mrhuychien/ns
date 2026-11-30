@@ -234,21 +234,33 @@ try {
         const t11 = gon(await p.textContent('#cn-phieu'));
         kiem('công nhật tạm tính T11: nhãn Tạm tính + nhắc tiền tính lại khi phòng lương cập nhật (P1 chưa bật)',
             (await p.$eval('#cn-chon', (s) => s.selectedOptions[0].textContent)) === 'Tạm tính T11/2026'
-            && t11.includes('Tiền công nhật được tính lại khi phòng lương cập nhật phiếu — có thể chưa gồm những ngày công mới chấm.')
+            && t11.includes('Tiền công nhật được tính lại khi phòng lương cập nhật phiếu — có thể chưa gồm những ngày công mới chấm. Lịch bên dưới đã ước tính tiền theo bảng chấm công mới nhất.')
             && t11.includes('2.160.000 đ'), t11.slice(0, 400));
+        const o11n = await oLich(p);
+        kiem('… lịch ước tính cả những ngày MỚI chấm (phiếu chưa tính lại): mỗi ngày đủ công 270k',
+            o11n.filter((x) => x.nut).map((x) => x.chu).join() === '2|270k,3|270k,4|270k,5|270k,6|270k,7|270k,9|270k,10|270k,11|270k,12|270k',
+            JSON.stringify(o11n.filter((x) => x.nut).map((x) => x.chu)));
+        kiem('… "Cộng các ngày" 2.700.000 đ LỆCH phiếu (2.160.000 đ) → nói rõ tiền được trả là số trên phiếu',
+            gon(await p.textContent('#cn-phieu .ns-pl-lich-tong.ns-pl-lech')) === 'Cộng các ngày: 2.700.000 đ · phiếu đang ghi 2.160.000 đ cho ba khoản này (chưa tính lại theo chấm công mới, hoặc có điều chỉnh tay) — tiền được trả là số trên phiếu.');
         await chup(p, 'cn-nhat-t11-tam-tinh');
         await p.click('#cn-lui');
         await p.waitForFunction(() => document.querySelector('.ns-pl-tong-chinh b')?.textContent.includes('6.950.000'));
         const txt = gon(await p.textContent('#cn-phieu'));
         kiem('thu nhập → tổng thu nhập → lịch → khấu trừ (BHXH, phạt, tổng) → thực nhận, kèm phần chuyển khoản',
-            /Lương ngày công 6\.000\.000 đ.*Tổng thu nhập 7\.530\.000 đ.*Lịch công từng ngày.*Khấu trừ ?Bảo hiểm xã hội − 550\.000 đ ?Các khoản phạt − 30\.000 đ.*Tổng khấu trừ − 580\.000 đ ?Thực nhận.*6\.950\.000 đ ?Trong đó chuyển khoản 5\.000\.000 đ/.test(txt), txt.slice(0, 700));
+            /Lương ngày công 6\.000\.000 đ.*Tổng thu nhập 7\.530\.000 đ.*Lịch thu nhập từng ngày \(ước tính\).*Khấu trừ ?Bảo hiểm xã hội − 550\.000 đ ?Các khoản phạt − 30\.000 đ.*Tổng khấu trừ − 580\.000 đ ?Thực nhận.*6\.950\.000 đ ?Trong đó chuyển khoản 5\.000\.000 đ/.test(txt), txt.slice(0, 700));
         const o10 = await oLich(p);
         const thu10 = await p.$$eval('#cn-phieu .ns-pl-lich-thu', (t) => t.map((x) => Math.round(x.getBoundingClientRect().left)));
-        kiem('lịch công nhật: 01/10/2026 (Thứ 5) đúng cột T5; ô ghi CÔNG + giờ làm thêm (không tự tính tiền ngày)',
-            o10.length === 31 && o10[0].trai === thu10[3] && o10[0].chu === '1|1|+2,5h' && o10[2].chu === '3|0,5' && o10[4].chu === '5|1',
-            JSON.stringify(o10.slice(0, 5)));
-        kiem('… 26 ngày có công bấm được; 27 → 31 không', o10.filter((x) => x.nut).length === 26 && o10.slice(26).every((x) => !x.nut));
-        kiem('… chú thích nói rõ tiền công nhật tính cả tháng', gon(await p.textContent('#cn-phieu .ns-pl-lich-chu')).includes('Tiền công nhật tính cả tháng'));
+        kiem('lịch công nhật: 01/10/2026 (Thứ 5) đúng cột T5; ô ghi TIỀN ƯỚC TÍNH của ngày + giờ làm thêm',
+            o10.length === 31 && o10[0].trai === thu10[3] && o10[0].chu === '1|345k|+2h' && o10[2].chu === '3|125k'
+            && o10[3].chu === '4|320k' && o10[4].chu === '5|270k', JSON.stringify(o10.slice(0, 5)));
+        kiem('… nút đọc màn hình: "khoảng 345.000 đ (1 công, 2 giờ làm thêm)"',
+            (await p.getAttribute('#cn-phieu [data-pl-den="2026-10-01"]', 'aria-label')) === 'Ngày 01/10: khoảng 345.000 đ (1 công, 2 giờ làm thêm) — xem chi tiết');
+        kiem('… 26 ngày có công bấm được; ngày nghỉ (11, 18, 25, 30, 31) không', o10.filter((x) => x.nut).length === 26
+            && [10, 17, 24, 29, 30].every((i) => !o10[i].nut));
+        kiem('… chấm công KHỚP công thức → "Cộng các ngày 6.930.000 đ = … trên phiếu ✓"',
+            gon(await p.textContent('#cn-phieu .ns-pl-lich-tong.ns-pl-khop')) === 'Cộng các ngày: 6.930.000 đ = lương ngày công + làm thêm + ăn ca trên phiếu ✓');
+        kiem('… dưới bảng chấm công: cách ước tính theo đơn giá của chính phiếu',
+            gon(await p.textContent('#cn-phieu .ns-pl-cc + .ns-pl-lich-chu')) === 'Cách ước tính: 1 công = 250.000 đ (lương cơ bản ÷ 26) · Chủ nhật, mùng 1/1 × 1,2 · 1 giờ làm thêm = 37.500 đ · ăn ca 20.000 đ ngày đủ 1 công · ăn đêm 10.000 đ khi làm thêm trên 3 giờ.');
         await p.click('#cn-phieu [data-pl-den="2026-10-05"]');
         await choCuonXong(p);
         const t5 = await p.evaluate(() => {
@@ -259,9 +271,11 @@ try {
         kiem('bấm ngày 5 → dòng 05/10 của bảng chấm công, ngay dưới đầu cột, nháy sáng', t5.dong >= t5.th - 1 && t5.dong <= t5.th + 24
             && t5.sang && t5.chu === '05/10 · Thứ 2', JSON.stringify(t5));
         const cc = await p.$$eval('.ns-pl-cc tbody tr', (r) => r.map((x) => [x.className, [...x.cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim())]));
-        kiem('bảng chấm công: đủ 26 ngày, ngày · thứ | công | thêm giờ', cc.length === 26
-            && JSON.stringify(cc[0][1]) === JSON.stringify(['01/10 · Thứ 5', '1', '2,5 giờ']) && JSON.stringify(cc[2][1]) === JSON.stringify(['03/10 · Thứ 7', '0,5', '–']), JSON.stringify(cc.slice(0, 3)));
-        kiem('Chủ nhật tô nền (04, 11, 18, 25/10)', cc.filter((x) => x[0].includes('ns-pl-cn')).map((x) => x[1][0].slice(0, 2)).join() === '04,11,18,25');
+        kiem('bảng chấm công: 26 ngày, ngày · thứ | công | thêm giờ | tiền ước tính', cc.length === 26
+            && JSON.stringify(cc[0][1]) === JSON.stringify(['01/10 · Thứ 5', '1', '2 giờ', '345.000'])
+            && JSON.stringify(cc[2][1]) === JSON.stringify(['03/10 · Thứ 7', '0,5', '–', '125.000']), JSON.stringify(cc.slice(0, 4)));
+        kiem('Chủ nhật tô nền + tiền ghi hệ số (04/10: 320.000 ×1,2)', cc.filter((x) => x[0].includes('ns-pl-cn')).map((x) => x[1].join('|')).join()
+            === '04/10 · Chủ nhật|1|–|320.000 ×1,2', JSON.stringify(cc.filter((x) => x[0].includes('ns-pl-cn'))));
         const phat = gon(await p.innerText('#cn-phieu .ns-pl-row-con'));
         kiem('từng lỗi phạt ngay dưới "Các khoản phạt": lý do + phép tính (số lượng × giá) + số tiền trừ', phat === 'Đi muộn 3 × 10.000 đ − 30.000 đ', phat);
         kiem('không kéo ngang ở 360px', (await tranNgang(p)) <= 0);

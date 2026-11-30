@@ -145,10 +145,17 @@ Thứ tự như phiếu giấy (thẻ Phiếu lương của sx):
 - **Thực nhận** (to) · ngày công / ngày SX (+ làm thêm, lương cơ bản với công nhật).
 - **Thu nhập**: các khoản cộng (chỉ khoản khác 0) → **Tổng thu nhập**.
 - **Lịch từng ngày** (ngay dưới Tổng thu nhập — yêu cầu 30/11/2026): lưới tháng T2 → CN. Khoán: mỗi ô ghi **thu nhập
-  ngày** của phiếu, viết gọn (`277,4k`, `15,4tr`); ngày có sản phẩm chưa có giá tô vàng. Công nhật: ô ghi **công** + giờ
-  làm thêm (`1`, `0,5`, `+2,5h`) — phiếu công nhật không lưu tiền từng ngày (Client Script tính cả tháng), ns không tự
-  nhân ra. Ô có số là nút: **bấm → cuộn tới đúng ngày đó** ở bảng Từng ngày / Chấm công (dừng ngay dưới đầu cột đang
-  dính, nháy vàng); đầu mỗi ngày khoán có **↑ Lịch** để quay lên. Chạy cả trong modal Xem phiếu (khung cuộn riêng).
+  ngày** của phiếu, viết gọn (`277,4k`, `15,4tr`); ngày có sản phẩm chưa có giá tô vàng. Công nhật: ô ghi **tiền ước
+  tính của ngày** (ngày công + làm thêm + ăn ca) + giờ làm thêm (`345k +2h`). Phiếu công nhật chỉ lưu tiền cả tháng → tách
+  bằng **đúng công thức tháng** (`ns.salaryday.tien_tung_ngay`, đặt cạnh `tinh_lai`: cùng hằng số SX Settings, cùng ngoại
+  lệ Bình Dương / ăn ca tối / mã nhân viên; `test-tienngay.py` canh Σ các ngày = lương ngày công + làm thêm + ăn ca của
+  công thức trên 600 phiếu ngẫu nhiên). Làm tròn từng ngày mà cộng tay vẫn ra đúng tổng. Dưới lịch: **Cộng các ngày** —
+  khớp phiếu thì ✓; lệch (phiếu chưa tính lại theo chấm công mới, hoặc sửa tay) thì ghi cả số trên phiếu và nói rõ **tiền
+  được trả là số trên phiếu**. Bảng chấm công thêm cột **Tiền ước tính** (Chủ nhật ghi ×1,2) + dòng *Cách ước tính*
+  (1 công = lương cơ bản ÷ 26, Chủ nhật / mùng 1/1 × hệ số, 1 giờ làm thêm, ăn ca / ăn đêm — số của chính phiếu). Phiếu
+  chưa có lương cơ bản thì không ước tính (ghi công như cũ). Ô có số là nút: **bấm → cuộn tới đúng ngày đó** ở bảng Từng
+  ngày / Chấm công (dừng ngay dưới đầu cột đang dính, nháy vàng); đầu mỗi ngày khoán có **↑ Lịch** để quay lên. Chạy cả
+  trong modal Xem phiếu (khung cuộn riêng).
 - **Khấu trừ** — luôn có, kể cả 0 đồng: **Bảo hiểm xã hội** (`bao_hiem` / `baohiem` của phiếu), **Các khoản phạt** + từng
   lỗi ngay bên dưới (lý do, số lượng × giá), **Tổng khấu trừ**. Đúng hai khoản controller sx / Client Script cộng vào
   tổng khấu trừ; phiếu cũ sửa tay mà tổng lệch → phần lệch hiện thành *Khấu trừ khác* (không sửa số phiếu). Màn nhân sự
@@ -272,7 +279,9 @@ bash scripts/verify.sh        # → VERIFY-OK
 Gồm: `py_compile` + `node --check`; validator của skill nextcode-build (`validate_fixtures`, `validate_shipped_docs`,
 `check_doctype_json`, `lint_patches`); `test-importmap.py` (import map của `/ns` và `/phieuluong` là JSON hợp lệ và
 phủ đủ module dùng chung — Luật vàng #1; BUILD khớp — Luật vàng #2); `test-phieuluong.py` (view model: gộp sản phẩm,
-từng ngày, giờ, chưa có giá, Σ khoản = tổng thu nhập, quyền), `test-congnhan.py` (rò rỉ: Guest / chưa gắn / bị khoá /
+từng ngày, giờ, chưa có giá, Σ khoản = tổng thu nhập, tiền ước tính từng ngày công nhật — khớp / lệch phiếu, làm tròn
+giữ tổng, quyền), `test-tienngay.py` (tiền từng ngày công nhật = tách đúng công thức tháng `tinh_lai`: tính tay từng
+nhánh + 600 phiếu ngẫu nhiên phủ 24 tổ hợp Bình Dương × mã đặc biệt × ăn ca tối × tháng 1), `test-congnhan.py` (rò rỉ: Guest / chưa gắn / bị khoá /
 truyền mã người khác, phiếu tạm tính mặc định + tắt bằng site_config, dòng "tiền chờ cập nhật" khi P1 chưa bật, xem
 như công nhân), `test-taikhoan.py` (tạo theo SĐT,
 xác nhận gắn tài khoản sẵn có, không đụng tài khoản dùng chung / Administrator, khoá → đăng xuất, gỡ);

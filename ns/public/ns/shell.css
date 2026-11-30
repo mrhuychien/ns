@@ -313,6 +313,9 @@ button.ns-pl-lich-o:focus-visible { outline: 2px solid var(--ns-primary); outlin
 button.ns-pl-lich-o.ns-pl-lich-canh { background: #fffbeb; border-color: #fcd34d; }
 .ns-pl-lich-canh .ns-pl-lich-tien { color: #b45309; }
 .ns-pl-lich-chu { font-size: .72rem; color: var(--ns-text-3); margin-top: .3rem; }
+.ns-pl-lich-tong { margin-top: .35rem; font-size: .78rem; border-radius: var(--ns-radius-sm); padding: .4rem .6rem; }
+.ns-pl-lich-tong.ns-pl-khop { background: #ecfdf5; color: #065f46; }
+.ns-pl-lich-tong.ns-pl-lech { background: #fffbeb; color: #92400e; }
 @media (min-width: 600px) { .ns-pl-lich-o { min-height: 52px; } .ns-pl-lich-tien { font-size: .78rem; } .ns-pl-lich-so { font-size: .74rem; } }
 /* Đích cuộn tới: chừa chỗ cho đầu trang cố định + hàng tiêu đề bảng đang dính; tới nơi thì nháy vàng */
 .ns-pl [data-pl-ngay] { scroll-margin-top: calc(var(--ns-header-h) + 3rem); }

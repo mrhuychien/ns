@@ -16,6 +16,8 @@ giá trong một ngày / cả tháng); tổng sau gộp luôn bằng tổng các
 Quyền: hàm dựng KHÔNG kiểm quyền — người gọi (whitelisted method) kiểm trước: `xem` dưới đây cho phòng nhân
 sự (guard), `ns.api.cong_nhan` cho công nhân (khoá về đúng nhân viên của phiên đăng nhập).
 """
+import math
+
 import frappe
 from frappe import _
 from frappe.utils import cint, flt, getdate
@@ -178,6 +180,28 @@ def _ly_do_phat(r, du_phong):
     return ""
 
 
+def _tien_ngay(p):
+    """ns.salaryday.tien_tung_ngay lấy LÚC CẦN. Lỗi / chưa có hàm (tiến trình chưa restart sau git pull) → None:
+    phiếu vẫn hiện đủ, chỉ thiếu tiền ước tính từng ngày."""
+    try:
+        from ns import salaryday
+
+        ham = getattr(salaryday, "tien_tung_ngay", None)
+        return ham(p) if ham else None
+    except Exception:
+        return None
+
+
+def _lam_tron_giu_tong(ds):
+    """Làm tròn từng số về đồng mà TỔNG các số đã làm tròn = tổng làm tròn (phần lẻ lớn nhất được +1): công nhân
+    cộng tay tiền các ngày ra đúng con số "Cộng các ngày"."""
+    san = [math.floor(x) for x in ds]
+    du = round(sum(ds)) - sum(san)
+    for i in sorted(range(len(ds)), key=lambda i: ds[i] - san[i], reverse=True)[:max(0, du)]:
+        san[i] += 1
+    return san
+
+
 def xem_nhat(p):
     """SalaryDay → view model. Các khoản cộng đúng như Client Script tính `tongtien`:
     lương ngày công + lương làm thêm + ăn ca + chuyên cần + hỗ trợ ngày công + hỗ trợ + thưởng khác + thâm niên;
@@ -190,10 +214,29 @@ def xem_nhat(p):
         (_("Thưởng khác"), p.get("thuongkhac")), (_("Thưởng thâm niên"), p.get("thuongthamnien")),
     ]
     tru = [(_("Bảo hiểm xã hội"), p.get("baohiem")), (_("Các khoản phạt"), p.get("tienphat"))]
+    # Tiền TỪNG NGÀY (ước tính, yêu cầu 30/11/2026): phiếu công nhật chỉ lưu tiền cả tháng → tách bằng ĐÚNG công thức
+    # tháng (ns.salaryday.tien_tung_ngay — Σ các ngày = lương ngày công + làm thêm + ăn ca của công thức). Phiếu khác
+    # số đó (chưa tính lại theo chấm công mới / sửa tay) → uoc_tinh.khop = False, màn hình nói rõ số trên phiếu mới là
+    # số được trả.
+    rows = p.get("chamcong") or []
+    tn = _tien_ngay(p)
+    tien = _lam_tron_giu_tong([x["tong"] for x in tn["ngay"]]) if tn else [None] * len(rows)
     ngay = []
-    for r in sorted(p.get("chamcong") or [], key=lambda r: _ngay(r.get("ngaycc")) or ""):
+    for i, r in sorted(enumerate(rows), key=lambda x: _ngay(x[1].get("ngaycc")) or ""):
         d = _ngay(r.get("ngaycc"))
-        ngay.append({"ngay": d, "thu": _thu(d), "cong": flt(r.get("congngay")), "them_gio": flt(r.get("themgio"))})
+        x = {"ngay": d, "thu": _thu(d), "cong": flt(r.get("congngay")), "them_gio": flt(r.get("themgio"))}
+        if tn:
+            t = tn["ngay"][i]
+            x.update(tien=tien[i], tien_cong=round(t["luong"]), tien_them=round(t["lam_them"]), tien_an=round(t["an"]),
+                     he_so=t["he_so"])
+        ngay.append(x)
+    ba_khoan = flt(p.get("luongngaycong")) + flt(p.get("luonglamthem")) + flt(p.get("anca"))
+    uoc_tinh = None if not tn else {
+        "tong": round(tn["tong"]), "phieu": round(ba_khoan), "khop": abs(tn["tong"] - ba_khoan) < 2,
+        "don_gia_cong": round(tn["don_gia_cong"]), "he_so_le": tn["he_so_le"], "gio_chuan": tn["gio_chuan"],
+        "gio_them": round(tn["don_gia_cong"] / tn["gio_chuan"] * tn["he_so_le"]), "an_ca": tn["an_ca"],
+        "an_dem": tn["an_dem"], "binh_duong": tn["binh_duong"],
+    }
     du_phong = _o_ly_do(p, "bangghiloiphat") if p.get("bangghiloiphat") else []
     return {
         "loai": "nhat", "loai_ten": _("Lương công nhật"), "doctype": DT_NHAT, "name": p.name,
@@ -210,6 +253,7 @@ def xem_nhat(p):
         "chuyen_khoan": flt(p.get("luongck")),
         "san_pham": [],
         "ngay": ngay,
+        "uoc_tinh": uoc_tinh,
         "phat": [{"ly_do": _ly_do_phat(r, du_phong), "so_luong": flt(r.get("soluong")),
                   "gia_tien": flt(r.get("giatien")), "tien": flt(r.get("thanhtienphat"))}
                  for r in p.get("bangghiloiphat") or []],

@@ -212,6 +212,58 @@ def tinh_lai(doc, ts=None):
     return doc
 
 
+def tien_tung_ngay(doc, ts=None):
+    """Tách ba khoản THEO NGÀY của phiếu — lương ngày công + lương làm thêm + tiền ăn ca — ra TỪNG DÒNG chấm công,
+    theo ĐÚNG công thức tinh_lai ở trên (cùng hằng số SX Settings, cùng ngoại lệ Bình Dương / ăn ca tối / mã nhân
+    viên). Σ các dòng = luongngaycong + luonglamthem + anca do tinh_lai tính — scripts/test-tienngay.py canh trên hàng
+    trăm phiếu ngẫu nhiên: sửa công thức ở tinh_lai mà quên ở đây (hay ngược lại) là đỏ.
+
+    Chỉ để HIỂN THỊ "tiền từng ngày (ước tính)" trên lịch phiếu lương công nhân (yêu cầu 30/11/2026) — tiền được trả
+    là số trên phiếu. Không chia chuyên cần / hỗ trợ / thưởng / thâm niên: các khoản đó tính theo tháng.
+    Tách theo cách công nhân hiểu: `luong` = tiền NGÀY CÔNG của ngày (Chủ nhật, mùng 1/1 đã × hệ số — tinh_lai dồn
+    phần này vào luonglamthem), `lam_them` = tiền GIỜ LÀM THÊM, `an` = ăn ca + ăn đêm.
+    Trả None khi phiếu không có dòng chấm công hoặc chưa có lương cơ bản (không ước tính được)."""
+    rows = doc.get("chamcong") or []
+    luongcoban = flt(doc.get("luongcoban"))
+    if not rows or luongcoban <= 0:
+        return None
+    ts = ts or tham_so()
+    AN_CA, AN_DEM, HE_SO_LE = ts["AN_CA"], ts["AN_DEM"], ts["HE_SO_LE"]
+    emp = doc.get("employee")
+    binh_duong = (doc.get("department") or "") == "Bình Dương - HGC"
+    an_dem = 0.0 if cint(doc.get("ancatoi")) else AN_DEM          # tinh_lai: ancatoi → anthem = 0
+    khong_an = emp == "HR-EMP-00035"                               # chép từ Client Script: tienanca = 0
+    gio_chuan = 8.5 if emp == "HR-EMP-00045" else 8.0              # chép từ Client Script: lamthemgio / 8.5
+    don_gia = luongcoban / 26
+    ngay = []
+    for row in rows:
+        cn = mung1 = False
+        if row.get("ngaycc"):
+            dd = getdate(row.ngaycc)
+            cn = dd.weekday() == 6
+            mung1 = dd.day == 1 and dd.month == 1
+        cong = flt(row.get("congngay"))
+        them = flt(row.get("themgio"))
+        if binh_duong:
+            # tinh_lai: congngay += conglamthem + lamthemgio / 8, không hệ số; ăn ca = công nguyên × AN_CA
+            luong, lam_them = don_gia * cong, don_gia * them / 8
+            an = math.floor(cong) * AN_CA
+        else:
+            luong = don_gia * cong * (HE_SO_LE if (cn or mung1) else 1)
+            lam_them = don_gia * them / gio_chuan * HE_SO_LE
+            an = (AN_CA if cong == 1 else 0.0) + (an_dem if them > 3 else 0.0)
+        if khong_an:
+            an = 0.0
+        ngay.append({"luong": luong, "lam_them": lam_them, "an": an, "tong": luong + lam_them + an,
+                     "he_so": bool((cn or mung1) and not binh_duong)})
+    return {
+        "ngay": ngay, "don_gia_cong": don_gia, "gio_chuan": 8.0 if binh_duong else gio_chuan,
+        "he_so_le": 1.0 if binh_duong else HE_SO_LE, "an_ca": 0.0 if khong_an else AN_CA,
+        "an_dem": 0.0 if (khong_an or binh_duong) else an_dem, "binh_duong": binh_duong,
+        "tong": sum(x["tong"] for x in ngay),
+    }
+
+
 def bat_hook():
     return bool(cint(frappe.conf.get("ns_tinh_lai_salaryday")))
 

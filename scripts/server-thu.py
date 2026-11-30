@@ -115,8 +115,11 @@ def seed():
            luonglamthem=450_000, anca=480_000, chuyencan=200_000, hotro=300_000, thuongkhac=100_000,
            tongtien=7_530_000, baohiem=550_000, tienphat=30_000, tongkhautru=580_000, luongthucnhan=6_950_000,
            luongck=5_000_000,
-           chamcong=[dict(ngaycc=D(2026, 10, d), congngay=1 if d != 3 else 0.5, themgio=2.5 if d == 1 else 0)
-                     for d in range(1, 27)],
+           # Chấm công KHỚP công thức tháng (ns.salaryday.tinh_lai): 23 ngày thường đủ công + 2 nửa công (3, 17/10) =
+           # 24 công → 6.000.000; Chủ nhật 4/10 + 4 giờ làm thêm (2 + 2) = 1,5 × 250.000 × 1,2 = 450.000; ăn ca 24 ×
+           # 20.000 = 480.000 — lịch tiền ước tính từng ngày cộng lại ĐÚNG ba khoản đó (✓)
+           chamcong=[dict(ngaycc=D(2026, 10, d), congngay=0.5 if d in (3, 17) else 1, themgio=2 if d in (1, 2) else 0)
+                     for d in range(1, 30) if d not in (11, 18, 25)],
            bangghiloiphat=[dict(noidung="Đi muộn", soluong=3, giatien=10_000, thanhtienphat=30_000)])
     # Công nhật tạm tính T11 của Bình (nháp): /chamcong2 đã ghi tới 12/11 nhưng tiền mới tính tới lần kế toán lưu trước
     F.them("SalaryDay", "PLC-0011", employee="HR-EMP-00002", month=11, year=2026, docstatus=0, status="",

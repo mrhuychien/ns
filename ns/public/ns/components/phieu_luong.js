@@ -46,8 +46,9 @@ const isoCua = (ms) => new Date(ms).toISOString().slice(0, 10);
 const thuCua = (ms) => (new Date(ms).getUTCDay() + 6) % 7; // 0 = Thứ 2 … 6 = Chủ nhật
 
 /** Một ô ngày. Công khoán: THU NHẬP NGÀY của phiếu (thu_nhap_ngay = lương SP × hệ số + tiền ăn, nguyên số). Công nhật:
- * CÔNG + giờ làm thêm — phiếu công nhật không lưu tiền từng ngày (tính cả tháng ở Lương ngày công / Lương làm thêm),
- * không tự nhân ra ở đây. Ngày có dòng ở bảng Từng ngày → ô là NÚT, bấm thì cuộn tới dòng đó. */
+ * TIỀN ƯỚC TÍNH của ngày (server tách bằng đúng công thức tháng — ns.salaryday.tien_tung_ngay) + giờ làm thêm; server
+ * chưa có ước tính (bản cũ / phiếu chưa có lương cơ bản) thì ghi CÔNG + giờ như trước. Ngày có dòng ở bảng Từng ngày →
+ * ô là NÚT, bấm thì cuộn tới dòng đó. */
 function oNgay(p, ms, x) {
     const d = new Date(ms);
     const iso = isoCua(ms);
@@ -62,10 +63,16 @@ function oNgay(p, ms, x) {
         lop = thieuGia ? ' ns-pl-lich-canh' : '';
         moTa = `${dong(x.thu_nhap)}${thieuGia ? ', có sản phẩm chưa có giá' : ''}`;
     } else if (x && (x.cong || x.them_gio)) {
-        giua = `${x.cong ? `<span class="ns-pl-lich-tien">${formatNumber(x.cong, 2)}</span>` : ''}${
-            x.them_gio ? `<span class="ns-pl-lich-gio">+${formatNumber(x.them_gio, 1)}h</span>` : ''}`;
-        moTa = [x.cong ? `${formatNumber(x.cong, 2)} công` : '', x.them_gio ? `${formatNumber(x.them_gio, 2)} giờ làm thêm` : '']
+        const gio = x.them_gio ? `<span class="ns-pl-lich-gio">+${formatNumber(x.them_gio, 1)}h</span>` : '';
+        const cong = [x.cong ? `${formatNumber(x.cong, 2)} công` : '', x.them_gio ? `${formatNumber(x.them_gio, 2)} giờ làm thêm` : '']
             .filter(Boolean).join(', ');
+        if (p.uoc_tinh && x.tien !== undefined) {
+            giua = `<span class="ns-pl-lich-tien">${esc(gon(x.tien))}</span>${gio}`;
+            moTa = `khoảng ${dong(x.tien)} (${cong})`;
+        } else {
+            giua = `${x.cong ? `<span class="ns-pl-lich-tien">${formatNumber(x.cong, 2)}</span>` : ''}${gio}`;
+            moTa = cong;
+        }
     }
     if (!giua) return `<div class="ns-pl-lich-o${cn}"><span class="ns-pl-lich-so">${esc(nhan)}</span></div>`;
     return `<button type="button" class="ns-pl-lich-o ns-pl-lich-co${cn}${lop}" data-pl-den="${iso}"
@@ -92,10 +99,31 @@ export function lichHtml(p) {
     const o = THU_NGAN.map((t, i) => `<div class="ns-pl-lich-thu${i === 6 ? ' ns-pl-lich-cn' : ''}">${t}</div>`);
     for (let i = thuCua(tu); i > 0; i--) o.push('<div class="ns-pl-lich-o ns-pl-lich-trong" aria-hidden="true"></div>');
     for (let ms = tu; ms <= den; ms += NGAY_MS) o.push(oNgay(p, ms, theoNgay.get(ms)));
-    return `<div class="ns-pl-muc">${khoan ? 'Lịch thu nhập từng ngày' : 'Lịch công từng ngày'}</div>
-        <div class="ns-pl-lich" role="group" aria-label="${khoan ? 'Thu nhập từng ngày' : 'Công từng ngày'} tháng ${esc(p.thang)}/${esc(p.nam)}">${o.join('')}</div>
-        <div class="ns-pl-lich-chu">${khoan ? 'Số trong ô: k = nghìn đồng, tr = triệu đồng (312,5k = 312.500 đ).'
-        : 'Số trong ô là công · giờ làm thêm. Tiền công nhật tính cả tháng (Lương ngày công, Lương làm thêm ở trên).'} Bấm một ngày để xem chi tiết ngày đó.</div>`;
+    const u = !khoan && p.uoc_tinh;
+    const ten = khoan ? 'Lịch thu nhập từng ngày' : u ? 'Lịch thu nhập từng ngày (ước tính)' : 'Lịch công từng ngày';
+    const chu = khoan ? 'Số trong ô: k = nghìn đồng, tr = triệu đồng (312,5k = 312.500 đ).'
+        : u ? 'Số trong ô: tiền ước tính của ngày = ngày công + làm thêm + ăn ca, theo bảng chấm công (k = nghìn đồng). Chuyên cần, hỗ trợ, thưởng… tính theo tháng.'
+            : 'Số trong ô là công · giờ làm thêm. Tiền công nhật tính cả tháng (Lương ngày công, Lương làm thêm ở trên).';
+    return `<div class="ns-pl-muc">${ten}</div>
+        <div class="ns-pl-lich" role="group" aria-label="${esc(ten)} tháng ${esc(p.thang)}/${esc(p.nam)}">${o.join('')}</div>
+        <div class="ns-pl-lich-chu">${chu} Bấm một ngày để xem chi tiết ngày đó.</div>
+        ${u ? tongUocTinh(u) : ''}`;
+}
+
+/** Công nhật: "Cộng các ngày" (ước tính) so với ba khoản theo ngày TRÊN PHIẾU — khớp thì đánh dấu ✓, lệch thì nói rõ
+ * số trên phiếu mới là số được trả (phiếu chưa tính lại theo chấm công mới / có điều chỉnh tay). */
+function tongUocTinh(u) {
+    return `<div class="ns-pl-lich-tong ${u.khop ? 'ns-pl-khop' : 'ns-pl-lech'}">Cộng các ngày: <b>${esc(dong(u.tong))}</b>${u.khop
+        ? ' = lương ngày công + làm thêm + ăn ca trên phiếu ✓'
+        : ` · phiếu đang ghi <b>${esc(dong(u.phieu))}</b> cho ba khoản này (chưa tính lại theo chấm công mới, hoặc có điều chỉnh tay) — tiền được trả là số trên phiếu.`}</div>`;
+}
+
+/** Cách ước tính tiền một ngày công nhật — đơn giá của CHÍNH phiếu này, công nhân tự nhẩm lại được. */
+function cachUocTinh(u) {
+    return `<div class="ns-pl-lich-chu">Cách ước tính: 1 công = <b>${esc(dong(u.don_gia_cong))}</b> (lương cơ bản ÷ 26)${
+        u.binh_duong ? '' : ` · Chủ nhật, mùng 1/1 × ${formatNumber(u.he_so_le, 2)}`} · 1 giờ làm thêm = <b>${esc(dong(u.gio_them))}</b>${
+        u.an_ca ? ` · ăn ca ${esc(dong(u.an_ca))} ${u.binh_duong ? 'mỗi công nguyên' : 'ngày đủ 1 công'}` : ''}${
+        u.an_dem ? ` · ăn đêm ${esc(dong(u.an_dem))} khi làm thêm trên 3 giờ` : ''}.</div>`;
 }
 
 /** Bấm ô lịch → cuộn tới ngày đó (nháy sáng); bấm "↑ Lịch" ở đầu một ngày → cuộn về lịch. */
@@ -148,15 +176,17 @@ export function veNgayKhoan(x, coLich = false) {
     </tbody>`;
 }
 
-/** Bảng chấm công một tháng công nhật: ngày · công · thêm giờ (số gốc của bảng chấm công; tiền tính ở phiếu). */
-function bangChamCong(ngay) {
-    return `<table class="ns-pl-ngay ns-pl-cc"><thead><tr><th>Ngày</th><th>Công</th><th>Thêm giờ</th></tr></thead><tbody>
+/** Bảng chấm công một tháng công nhật: ngày · công · thêm giờ (số gốc của bảng chấm công) + TIỀN ƯỚC TÍNH của ngày khi
+ * server có ước tính (u = p.uoc_tinh), kèm dòng cách ước tính bên dưới. */
+function bangChamCong(ngay, u) {
+    return `<table class="ns-pl-ngay ns-pl-cc"><thead><tr><th>Ngày</th><th>Công</th><th>Thêm giờ</th>${u ? '<th>Tiền ước tính</th>' : ''}</tr></thead><tbody>
         ${ngay.map((x) => `<tr class="${x.thu === 'Chủ nhật' ? 'ns-pl-cn' : ''}${!x.cong && !x.them_gio ? ' ns-pl-trong' : ''}"${
     x.ngay ? ` data-pl-ngay="${esc(x.ngay)}"` : ''}>
             <td><b>${esc(ngayThang(x.ngay))}</b>${x.thu ? ` <span class="ns-pl-phu">· ${esc(x.thu)}</span>` : ''}</td>
             <td>${x.cong ? formatNumber(x.cong, 2) : '–'}</td>
-            <td>${x.them_gio ? `${formatNumber(x.them_gio, 2)}&nbsp;giờ` : '–'}</td></tr>`).join('')}
-    </tbody></table>`;
+            <td>${x.them_gio ? `${formatNumber(x.them_gio, 2)}&nbsp;giờ` : '–'}</td>${
+    u ? `<td>${x.tien ? `${so(x.tien)}${x.he_so ? ` <span class="ns-pl-phu">×${formatNumber(u.he_so_le, 2)}</span>` : ''}` : '–'}</td>` : ''}</tr>`).join('')}
+    </tbody></table>${u ? cachUocTinh(u) : ''}`;
 }
 
 // ─────────────────────────────────────────────────────────────── khấu trừ ──
@@ -227,7 +257,7 @@ export function phieuLuongHtml(p, { congNhan = false, hienTen = false, xemThay =
         ? `<div class="ns-pl-muc">Từng ngày (đồng)</div>
            <table class="ns-pl-ngay"><thead><tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead>
            ${ngay.map((x) => veNgayKhoan(x, !!lich)).join('')}</table>`
-        : `<div class="ns-pl-muc">Chấm công từng ngày</div>${bangChamCong(ngay)}`;
+        : `<div class="ns-pl-muc">Chấm công từng ngày</div>${bangChamCong(ngay, p.uoc_tinh)}`;
 
     return `<section class="ns-pl" data-pl="${esc(p.name)}">
         <div class="ns-pl-dau">
@@ -236,7 +266,8 @@ export function phieuLuongHtml(p, { congNhan = false, hienTen = false, xemThay =
             <div class="ns-pl-nhan-tt">${nhanTrangThai(p, { congNhan })}${!khoan && p.trang_thai ? ` <span class="ns-badge ns-badge-muted">${esc(p.trang_thai)}</span>` : ''}</div>
         </div>
         ${congNhan && p.docstatus === 0 ? `<div class="ns-risk-bar ns-warn-bar ns-pl-bao"><span>Phiếu chưa duyệt — số đang <b>tạm tính</b>, còn có thể thay đổi.${
-    p.tien_cho_cap_nhat ? ' Tiền công nhật được tính lại khi phòng lương cập nhật phiếu — có thể chưa gồm những ngày công mới chấm.' : ''}${
+    p.tien_cho_cap_nhat ? ` Tiền công nhật được tính lại khi phòng lương cập nhật phiếu — có thể chưa gồm những ngày công mới chấm.${
+        p.uoc_tinh ? ' Lịch bên dưới đã ước tính tiền theo bảng chấm công mới nhất.' : ''}` : ''}${
     xemThay && p.cong_nhan_thay === false ? ' Công nhân <b>chưa thấy</b> phiếu này — chỉ hiện với công nhân sau khi duyệt.' : ''}</span></div>` : ''}
         ${p.chua_gia ? `<div class="ns-risk-bar ns-warn-bar ns-pl-bao"><span>⚠ ${p.chua_gia} dòng sản phẩm chưa có đơn giá (đang tính 0 đồng)${congNhan ? ' — phòng lương đang cập nhật.' : ' — chưa duyệt được.'}</span></div>` : ''}
         <div class="ns-pl-tong">${tong}</div>

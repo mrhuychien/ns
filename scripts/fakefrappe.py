@@ -321,6 +321,9 @@ class Document:
         v = self._d.get(k)
         return default if v is None else v
 
+    def set(self, k, v):
+        self._d[k] = v
+
     def as_dict(self):
         return Doc(copy.deepcopy(self._d))
 
