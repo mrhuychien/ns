@@ -4,8 +4,12 @@ Không cần bench: phục vụ
   · GET  /assets/ns/ns/*           → ns/public/ns/* (bỏ ?v=)
   · GET  /ns, /phieuluong          → render CHÍNH www/*.html bằng jinja2 (templates/web.html giả tối thiểu) với context
                                      của CHÍNH www/*.py — import map, NS_CONTEXT, build handshake là bản thật
+  · GET  /vaoluong                 → trang link đăng nhập một chạm (tự chứa — không kế thừa web.html)
   · POST /api/method/<dotted>      → gọi hàm Python thật; lỗi trả như Frappe (403 PermissionError, 417 ValidationError,
-                                     404 DoesNotExist, kèm _server_messages) để lib/api.js đọc đúng như production
+                                     404 DoesNotExist, 401 AuthenticationError, 429 rate limit, kèm _server_messages)
+                                     để lib/api.js đọc đúng như production. Như Frappe: Guest chỉ gọi được hàm
+                                     allow_guest; phiên đã đăng nhập phải gửi đúng X-Frappe-CSRF-Token (400 nếu sai);
+                                     hàm đổi người đăng nhập (login_as) → Set-Cookie sid mới
   · POST /api/method/logout        → xoá cookie
   · GET  /__test/dang_nhap?u=…      → đặt cookie phiên (người dùng giả); /__test/goi → nhật ký lượt gọi API
 Người dùng của request = cookie `sid`. Một luồng (HTTPServer, không Threading): state frappe giả là biến toàn cục.
@@ -30,6 +34,7 @@ fr = F.cai()
 M = F.nap_ns()
 W_NS = F.nap("ns.www.ns", os.path.join(F.GOC, "ns", "www", "ns.py"))
 W_PL = F.nap("ns.www.phieuluong", os.path.join(F.GOC, "ns", "www", "phieuluong.py"))
+W_VL = F.nap("ns.www.vaoluong", os.path.join(F.GOC, "ns", "www", "vaoluong.py"))
 PUB = os.path.join(F.GOC, "ns", "public", "ns")
 GOI = []
 
@@ -63,6 +68,7 @@ def seed():
            cell_number="0901 234 567", date_of_joining="2025-06-01")
     F.them("Employee", "HR-EMP-00004", employee_name="Phạm Không Số", status="Active", department="Văn phòng - HGC",
            cell_number=None)
+    F.bang("NS Ma Dang Nhap")                                   # site đã migrate DocType link đăng nhập
     F.them("Department", "Công khoán - HGC", is_group=0)
     F.them("Department", "Văn phòng - HGC", is_group=0)
 
@@ -198,6 +204,15 @@ class H(BaseHTTPRequestHandler):
             html = ENV.get_template("ns.html" if p == "/ns" else "phieuluong.html").render(
                 frappe=fr, **ctx)
             return self._gui(200, html)
+        if p == "/vaoluong":
+            F.dang_nhap(self._user())
+            fr.form_dict = F.Doc(q)
+            ctx = F.Doc()
+            W_VL.get_context(ctx)
+            return self._gui(200, ENV.get_template("vaoluong.html").render(frappe=fr, **ctx))
+        if p == "/__test/link":                   # link hiện tại của một tài khoản (đọc thẳng "__Auth" giả)
+            ma = F.AUTH.get(("NS Ma Dang Nhap", q.get("u", ""), "ma"))
+            return self._gui(200, json.dumps({"ma": ma}), "application/json")
         if p == "/login":
             return self._gui(200, "<!doctype html><title>Đăng nhập</title><h1 id='login'>Đăng nhập</h1>")
         return self._gui(404, "404")
@@ -218,12 +233,24 @@ class H(BaseHTTPRequestHandler):
             args = {}
         user = self._user()
         F.dang_nhap(user)
-        GOI.append({"method": dotted, "args": args, "user": user, "csrf": self.headers.get("X-Frappe-CSRF-Token")})
+        csrf = self.headers.get("X-Frappe-CSRF-Token")
+        GOI.append({"method": dotted, "args": args, "user": user, "csrf": csrf})
+        if user != "Guest" and csrf != "csrf-test":        # frappe.auth.validate_csrf_token
+            return self._gui(400, json.dumps({"exc_type": "CSRFTokenError", "_server_messages": json.dumps(
+                [json.dumps({"message": "Invalid Request"})])}), "application/json")
         try:
+            if user == "Guest" and dotted not in GIA:          # Frappe: Guest chỉ gọi được hàm allow_guest
+                mod, _, ten = dotted.rpartition(".")
+                fn = getattr(F.nap(mod), ten, None) if mod.startswith("ns.api.") else None
+                if not (getattr(fn, "whitelist", None) or {}).get("allow_guest"):
+                    raise F.PermissionError("Not permitted")
             kq = goi_ham(dotted, args)
-            return self._gui(200, json.dumps({"message": kq}, default=str), "application/json")
+            them = {"Set-Cookie": f"sid={F.NGUOI['u']}; Path=/"} if F.NGUOI["u"] != user else None   # login_as
+            return self._gui(200, json.dumps({"message": kq}, default=str), "application/json", them)
         except F.Loi as e:
-            code = 403 if isinstance(e, F.PermissionError) else 404 if isinstance(e, F.DoesNotExistError) else 417
+            code = (403 if isinstance(e, F.PermissionError) else 404 if isinstance(e, F.DoesNotExistError)
+                    else 401 if isinstance(e, F.AuthenticationError) else 429 if isinstance(e, F.TooManyRequestsError)
+                    else 417)
             msg = json.dumps([json.dumps({"message": str(e)})])
             return self._gui(code, json.dumps({"exc_type": type(e).__name__, "_server_messages": msg}),
                              "application/json")

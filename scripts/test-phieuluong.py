@@ -43,7 +43,8 @@ def nap_du_lieu():
     F.them_user("hr@x", ["HR User"])
     F.them_user("cn@x", ["NS Cong Nhan"])
     F.them("Employee", "HR-EMP-1", employee_name="Nguyễn Thị An", status="Active", department="Công khoán - HGC")
-    F.them("Employee", "HR-EMP-2", employee_name="Trần Văn Bình", status="Active", department="Văn phòng - HGC")
+    F.them("Employee", "HR-EMP-2", employee_name="Trần Văn Bình", status="Active", department="Văn phòng - HGC",
+           **{"custom_bảo_hiểm": 550_000})
     D = date
     # Phiếu khoán CỐ Ý lộn xộn như sau khi sửa tay trên Desk / chốt lại ngày cũ (cùng dữ liệu PL-4 của sx test-luong)
     F.them("SX Phieu Luong", "PL-2026-8-HR-EMP-1", employee="HR-EMP-1", ten_nhan_vien="Nguyễn Thị An", thang=8,
@@ -125,8 +126,12 @@ kiem("làm theo giờ: mỗi mức một dòng, số lượng là số GIỜ (D2
 kiem("đếm dòng chưa có giá (Bánh TT Tay + Máy = 2)", p["chua_gia"] == 2, str(p["chua_gia"]))
 kiem("chỉ hiện khoản khác 0, đúng thứ tự phiếu giấy", [x["ten"] for x in p["cong"]]
      == ["Lương sản phẩm", "Tiền ăn ca + ăn đêm", "Thưởng thâm niên"], str(p["cong"]))
-kiem("khấu trừ tách riêng, thực nhận = số trên phiếu", p["tru"] == [{"ten": "Tiền phạt", "tien": 20_000}]
+kiem("khấu trừ tách riêng, thực nhận = số trên phiếu", p["tru"] == [{"ten": "Các khoản phạt", "tien": 20_000}]
      and p["thuc_nhan"] == 255_225 and p["tong_tien"] == 275_225, str(p["tru"]))
+kiem("mục Khấu trừ LUÔN có đủ hai khoản (BHXH 0 đồng vẫn trả) — đúng số trên phiếu, không lệch tổng",
+     (p["bao_hiem"], p["tien_phat"], p["khau_tru_khac"], p["tong_khau_tru"]) == (0, 20_000, 0, 20_000),
+     str({k: p[k] for k in ("bao_hiem", "tien_phat", "khau_tru_khac", "tong_khau_tru")}))
+kiem("mức trừ bảo hiểm trên hồ sơ: chưa nhập → None (màn nhân sự không nhắc)", p["bhxh_ho_so"] is None, str(p["bhxh_ho_so"]))
 kiem("Σ khoản cộng = tổng thu nhập trên phiếu (không sót thành phần nào)",
      sum(x["tien"] for x in p["cong"]) == p["tong_tien"])
 kiem("lỗi phạt đọc đúng ô ly_do của SX Phieu Luong Phat (bản cũ đọc nhầm noi_dung → rỗng)",
@@ -140,8 +145,21 @@ kiem("các khoản theo thứ tự, bỏ khoản 0 (hỗ trợ ngày công, thâ
     "Lương ngày công", "Lương làm thêm", "Tiền ăn ca", "Chuyên cần", "Hỗ trợ", "Thưởng khác"], str(n["cong"]))
 kiem("Σ khoản cộng = tongtien của phiếu (đủ 8 thành phần như Client Script)",
      sum(x["tien"] for x in n["cong"]) == n["tong_tien"] == 7_530_000)
-kiem("khấu trừ: tiền phạt + bảo hiểm; thực nhận nguyên số phiếu", n["tru"] == [
-    {"ten": "Tiền phạt", "tien": 30_000}, {"ten": "Bảo hiểm", "tien": 550_000}] and n["thuc_nhan"] == 6_950_000)
+kiem("khấu trừ: bảo hiểm xã hội + các khoản phạt; thực nhận nguyên số phiếu", n["tru"] == [
+    {"ten": "Bảo hiểm xã hội", "tien": 550_000}, {"ten": "Các khoản phạt", "tien": 30_000}]
+     and n["thuc_nhan"] == 6_950_000, str(n["tru"]))
+kiem("… tách riêng bao_hiem / tien_phat, cộng đúng tổng khấu trừ (khác = 0)",
+     (n["bao_hiem"], n["tien_phat"], n["khau_tru_khac"], n["tong_khau_tru"]) == (550_000, 30_000, 0, 580_000))
+kiem("mức trừ bảo hiểm trên hồ sơ (custom_bảo_hiểm) đi kèm để màn nhân sự đối chiếu", n["bhxh_ho_so"] == 550_000,
+     str(n["bhxh_ho_so"]))
+F.bang("SalaryDay")["PLC-0001"]["tongkhautru"] = 600_000      # phiếu cũ sửa tay: tổng lệch hai khoản
+kiem("tổng khấu trừ trên phiếu lệch hai khoản → phần lệch thành 'khấu trừ khác' (không sửa số phiếu)",
+     PL.xem_nhat(F.get_doc("SalaryDay", "PLC-0001"))["khau_tru_khac"] == 20_000)
+F.bang("SalaryDay")["PLC-0001"]["tongkhautru"] = 580_000
+F.META_FIELDS["Employee"] = {"employee_name", "status", "department"}     # site chưa có field custom_bảo_hiểm
+kiem("site không có field custom_bảo_hiểm → bhxh_ho_so None, phiếu vẫn dựng được",
+     PL.xem_nhat(F.get_doc("SalaryDay", "PLC-0001"))["bhxh_ho_so"] is None)
+del F.META_FIELDS["Employee"]
 kiem("phần chuyển khoản, lương cơ bản, ngày công / làm thêm lấy từ phiếu",
      (n["chuyen_khoan"], n["luong_co_ban"], n["ngay_cong"], n["ngay_san_xuat"], n["lam_them"])
      == (5_000_000, 6_500_000, 24, 26, 1.5))

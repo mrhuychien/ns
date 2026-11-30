@@ -1,10 +1,13 @@
 """Frappe GIẢ cho bài test của app ns — nạp module THẬT của ns trên một "DB" là dict (phỏng theo
 sx/scripts/fakefrappe.py).
 
-Đủ cho các API phiếu lương / công nhân / tài khoản: get_all (lọc, sắp nhiều khoá, chọn cột, pluck, limit),
-db.get_value / exists / set_value / table_exists / has_column / get_single_value, get_doc (đọc + dựng mới), insert /
-save của User (tự tính kiểu tài khoản như User.set_system_user: có role vào Desk → System User), Has Role suy từ
-bảng con roles của User, phiên đăng nhập (đếm để kiểm "đăng xuất mọi máy"), site_config, System Settings.
+Đủ cho các API phiếu lương / công nhân / tài khoản / link đăng nhập: get_all (lọc, sắp nhiều khoá, chọn cột, pluck,
+limit), db.get_value / exists / set_value / table_exists / has_column / get_single_value, get_doc / new_doc /
+delete_doc, insert / save của User (tự tính kiểu tài khoản như User.set_system_user: có role vào Desk → System User),
+Has Role suy từ bảng con roles của User, phiên đăng nhập (đếm để kiểm "đăng xuất mọi máy"; login_manager.login_as;
+sessions.delete_session), ô Password lưu riêng như bảng __Auth (doc chỉ còn "*****"; get_decrypted_password đọc lại),
+rate_limiter.rate_limit (đếm lượt, quá hạn mức → TooManyRequestsError), whitelist ghi lại allow_guest / methods,
+site_config, System Settings.
 
 Giống Frappe THẬT ở những chỗ test dựa vào (đã đối chiếu source v16 — xem README mục kiểm thử):
   · get_all KHÔNG kiểm quyền; xin cột không có trong meta của bảng app khác → nổ "Unknown column" như MariaDB.
@@ -31,6 +34,12 @@ HE_THONG = {"allow_login_using_mobile_number": 1, "allow_login_using_user_name":
 NGUOI = {"u": "Guest"}
 PHIEN = {}                  # user → số phiên đang mở
 DA_DANG_XUAT = []           # (user, force)
+DA_VAO = []                 # login_as(user) — đăng nhập không mật khẩu (link một chạm)
+XOA_PHIEN = []              # (sid, user, reason) — sessions.delete_session
+AUTH = {}                   # (doctype, name, fieldname) → mật khẩu thật (bảng __Auth); doc chỉ giữ "*****"
+LUOT = {}                   # tên hàm có rate_limit → số lượt đã gọi
+O_MAT_KHAU = {"NS Ma Dang Nhap": ("ma",)}     # doctype → ô Password
+TEN_THEO = {"NS Ma Dang Nhap": "user"}         # autoname "field:<ô>"
 META_FIELDS = {}            # doctype → set fieldname (cho has_field); thiếu doctype → coi như có mọi field
 COT = {}                    # doctype → set cột (cho has_column / kiểm cột get_all); thiếu → không kiểm
 SO = {"n": 0}
@@ -58,6 +67,14 @@ class Redirect(Exception):
     pass
 
 
+class AuthenticationError(Loi):
+    pass
+
+
+class TooManyRequestsError(Loi):
+    pass
+
+
 class Doc(dict):
     def __getattr__(self, k):
         if k.startswith("__"):
@@ -77,6 +94,10 @@ def don_dep():
     CONF.clear()
     PHIEN.clear()
     DA_DANG_XUAT.clear()
+    DA_VAO.clear()
+    XOA_PHIEN.clear()
+    AUTH.clear()
+    LUOT.clear()
     META_FIELDS.clear()
     COT.clear()
     HE_THONG.update({"allow_login_using_mobile_number": 1, "allow_login_using_user_name": 0})
@@ -330,6 +351,17 @@ class Document:
         if not cint(self._d.get("enabled")):
             PHIEN[self._d["name"]] = 0        # check_enable_disable → login_manager.logout
 
+    def is_new(self):
+        return not self._d.get("name") or self._d["name"] not in bang(self.doctype)
+
+    def _luu_mat_khau(self):
+        """Như BaseDocument._save_passwords: giá trị thật vào __Auth, trên doc chỉ còn dấu *."""
+        for f in O_MAT_KHAU.get(self.doctype, ()):
+            v = self._d.get(f)
+            if v and set(str(v)) != {"*"}:
+                AUTH[(self.doctype, self._d["name"], f)] = str(v)
+                self._d[f] = "*" * len(str(v))
+
     def insert(self, ignore_permissions=None):
         if ignore_permissions:
             self.flags.ignore_permissions = True
@@ -344,10 +376,16 @@ class Document:
             self._d["name"] = self._d["role_name"]
             if self._d["name"] in bang("Role"):
                 raise Loi("DuplicateEntryError: Role")
+        elif self.doctype in TEN_THEO:
+            self._d["name"] = self._d.get(TEN_THEO[self.doctype])
+            if not self._d["name"] or self._d["name"] in bang(self.doctype):
+                raise Loi(f"DuplicateEntryError: {self.doctype} {self._d['name']}")
+            self._d.setdefault("creation", "2026-11-10 08:00:00")
         else:
             if not self._d.get("name"):
                 SO["n"] += 1
                 self._d["name"] = f"{self.doctype}-{SO['n']}"
+        self._luu_mat_khau()
         bang(self.doctype)[self._d["name"]] = copy.deepcopy(dict(self._d))
         return self
 
@@ -357,6 +395,7 @@ class Document:
         self._kiem_quyen_ghi()
         if self.doctype == "User":
             self._tinh_user()
+        self._luu_mat_khau()
         bang(self.doctype)[self._d["name"]] = copy.deepcopy(dict(self._d))
         return self
 
@@ -384,6 +423,60 @@ def get_doc(dt, name=None, **k):
     return Document(dt, h)
 
 
+def new_doc(dt):
+    return Document(dt, {})
+
+
+def delete_doc(dt, name, ignore_permissions=False, force=False, **k):
+    if not ignore_permissions and not ({"System Manager"} & set(get_roles())):
+        raise PermissionError(f"Không có quyền xoá {dt}")
+    if name not in bang(dt):
+        raise DoesNotExistError(f"{dt} {name} not found")
+    del bang(dt)[name]
+    for key in [x for x in AUTH if x[0] == dt and x[1] == name]:     # delete_all_passwords_for
+        del AUTH[key]
+
+
+def get_decrypted_password(doctype, name, fieldname="password", raise_exception=True):
+    v = AUTH.get((doctype, name, fieldname))
+    if v is None and raise_exception:
+        raise AuthenticationError("Password not found")
+    return v
+
+
+def login_as(user):
+    """LoginManager.login_as: phiên mới cho user (không hỏi mật khẩu)."""
+    DA_VAO.append(user)
+    dang_nhap(user)
+
+
+def delete_session(sid=None, user=None, reason="Session Expired"):
+    XOA_PHIEN.append((sid, user, reason))
+    if user in PHIEN:
+        PHIEN[user] = max(0, PHIEN[user] - 1)
+
+
+def rate_limit(key=None, limit=5, seconds=24 * 60 * 60, methods="ALL", ip_based=True):
+    def boc(fn):
+        def chay(*a, **kw):
+            LUOT[fn.__name__] = LUOT.get(fn.__name__, 0) + 1
+            if LUOT[fn.__name__] > (limit() if callable(limit) else limit):
+                raise TooManyRequestsError("You hit the rate limit because of too many requests.")
+            return fn(*a, **kw)
+        chay.__name__ = fn.__name__
+        chay.__wrapped__ = fn
+        chay.rate_limit = {"key": key, "limit": limit, "seconds": seconds, "methods": methods, "ip_based": ip_based}
+        return chay
+    return boc
+
+
+def whitelist(allow_guest=False, methods=None, **k):
+    def ghi(fn):
+        fn.whitelist = {"allow_guest": allow_guest, "methods": methods}
+        return fn
+    return ghi
+
+
 def get_roles(user=None):
     user = user or NGUOI["u"]
     if not user or user == "Guest":
@@ -408,8 +501,12 @@ def cai():
     """Dựng sys.modules['frappe'] (+ utils, sessions, model.document). Gọi trước khi nạp module ns."""
     fr = types.ModuleType("frappe")
     fr.throw = throw
-    fr.whitelist = lambda *a, **k: (lambda f: f)
+    fr.whitelist = whitelist
     fr.PermissionError = PermissionError
+    fr.AuthenticationError = AuthenticationError
+    fr.TooManyRequestsError = TooManyRequestsError
+    fr.new_doc = new_doc
+    fr.delete_doc = delete_doc
     fr.DoesNotExistError = DoesNotExistError
     fr.ValidationError = ValidationError
     fr.Redirect = Redirect
@@ -424,8 +521,10 @@ def cai():
     fr.__dict__["_"] = lambda s, *a, **k: s
     class _Phien:
         user = property(lambda self: NGUOI["u"])
+        sid = property(lambda self: f"sid-{NGUOI['u']}")
     fr.session = _Phien()
-    fr.local = types.SimpleNamespace(flags=types.SimpleNamespace(redirect_location=None))
+    fr.local = types.SimpleNamespace(flags=types.SimpleNamespace(redirect_location=None),
+                                     login_manager=types.SimpleNamespace(login_as=login_as))
     fr.form_dict = Doc()
     fr.log_error = lambda *a, **k: None
     fr.get_traceback = lambda: ""
@@ -440,15 +539,25 @@ def cai():
     fu.today = lambda: "2026-11-10"
     fu.now = lambda: "2026-11-10 08:00:00.000000"
     fu.get_url = lambda p="": "https://a.example.vn" + (p or "")
+    fu.now_datetime = lambda: datetime(2026, 11, 10, 8, 0, 0)
     fu.fmt_money = lambda v, precision=0: f"{flt(v):,.0f}"
     fr.utils = fu
+    fp = types.ModuleType("frappe.utils.password")
+    fp.get_decrypted_password = get_decrypted_password
+    fu.password = fp
+    frl = types.ModuleType("frappe.rate_limiter")
+    frl.rate_limit = rate_limit
+    fr.rate_limiter = frl
     fs = types.ModuleType("frappe.sessions")
     fs.clear_sessions = clear_sessions
+    fs.delete_session = delete_session
     fs.get_csrf_token = lambda: "csrf-test"
     fr.sessions = fs
     sys.modules["frappe"] = fr
     sys.modules["frappe.utils"] = fu
     sys.modules["frappe.sessions"] = fs
+    sys.modules["frappe.utils.password"] = fp
+    sys.modules["frappe.rate_limiter"] = frl
     for g in ("ns", "ns.api", "ns.setup", "ns.www"):
         if g not in sys.modules:
             m = types.ModuleType(g)
@@ -478,7 +587,7 @@ def nap_ns():
     """Nạp các module ns cần cho phiếu lương / công nhân / tài khoản theo đúng thứ tự import."""
     out = {}
     for t in ("ns.api", "ns.api.common", "ns.api.phieu", "ns.api.phieu_luong", "ns.api.cong_luong",
-              "ns.setup.install", "ns.api.cong_nhan", "ns.api.tai_khoan"):
+              "ns.setup.install", "ns.api.cong_nhan", "ns.api.tai_khoan", "ns.api.dang_nhap"):
         out[t.split(".")[-1] if t != "ns.api" else "api"] = nap(t)
     return out
 

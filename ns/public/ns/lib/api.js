@@ -104,6 +104,8 @@ export const ns = {
         capLai: (employee) => call('ns.api.tai_khoan.cap_lai', { employee }),
         khoa: (employee, khoa) => call('ns.api.tai_khoan.khoa', { employee, khoa }),
         go: (employee) => call('ns.api.tai_khoan.go', { employee }),
+        link: (employee) => call('ns.api.tai_khoan.link', { employee }),
+        doiLink: (employee) => call('ns.api.tai_khoan.doi_link', { employee }),
     },
     luong: {
         bang: (a) => call('ns.api.luong.bang', a),

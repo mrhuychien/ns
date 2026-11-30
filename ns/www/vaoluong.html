@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Xem phiếu lương</title>
+<meta property="og:title" content="Xem phiếu lương">
+<meta property="og:description" content="Bấm để mở phiếu lương của bạn.">
+<style>
+ * { box-sizing: border-box; }
+ body { margin: 0; min-height: 100vh; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+   background: linear-gradient(135deg, #f0f9ff 0%, #eef2ff 50%, #f8fafc 100%); color: #0f172a; line-height: 1.5; }
+ .vl { max-width: 420px; margin: 0 auto; padding: 3rem 1rem 2rem; text-align: center; }
+ .vl-logo { display: inline-block; font-weight: 800; background: linear-gradient(135deg, #0ea5e9, #6366f1); color: #fff;
+   border-radius: 12px; padding: 6px 12px; letter-spacing: .5px; }
+ h1 { font-size: 1.35rem; margin: .8rem 0 1.4rem; }
+ .vl-o { background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 1.4rem 1.1rem; box-shadow: 0 4px 12px rgba(15,23,42,.06); }
+ .vl-o p { margin: 0 0 .8rem; color: #475569; }
+ .vl-o b { color: #0f172a; }
+ .vl-xoay { width: 34px; height: 34px; border: 4px solid #e2e8f0; border-top-color: #6366f1; border-radius: 50%;
+   margin: 0 auto .8rem; animation: vl-xoay .8s linear infinite; }
+ @keyframes vl-xoay { to { transform: rotate(360deg); } }
+ .vl-nut { display: block; width: 100%; min-height: 50px; margin-top: .7rem; padding: .7rem 1rem; border-radius: 12px; border: 0;
+   font: inherit; font-size: 1.02rem; font-weight: 700; cursor: pointer; text-decoration: none; }
+ .vl-chinh { background: #2563eb; color: #fff; }
+ .vl-phu { background: #f1f5f9; color: #334155; }
+ .vl-loi { color: #b91c1c !important; font-weight: 600; }
+ [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main class="vl">
+  <span class="vl-logo">NS</span>
+  <h1>Phiếu lương</h1>
+  <div class="vl-o" id="vl-dang"><div class="vl-xoay" aria-hidden="true"></div><p>Đang mở phiếu lương…</p></div>
+  <div class="vl-o" id="vl-doi" hidden>
+    <p>Máy này đang đăng nhập tài khoản <b id="vl-dang-dung"></b>.</p>
+    <p>Mở phiếu lương của <b id="vl-ten"></b>? Tài khoản đang dùng trên máy này sẽ được đăng xuất.</p>
+    <button type="button" class="vl-nut vl-chinh" id="vl-dong-y">Đăng xuất và mở phiếu lương</button>
+    <a class="vl-nut vl-phu" href="/">Không — giữ tài khoản đang dùng</a>
+  </div>
+  <div class="vl-o" id="vl-loi" hidden>
+    <p class="vl-loi" id="vl-loi-chu"></p>
+    <button type="button" class="vl-nut vl-chinh" id="vl-thu-lai">Thử lại</button>
+    <a class="vl-nut vl-phu" href="/login?redirect-to=%2Fphieuluong">Đăng nhập bằng số điện thoại + mật khẩu</a>
+  </div>
+  <noscript><div class="vl-o"><p class="vl-loi">Trình duyệt đang tắt JavaScript — bật lên rồi mở lại link.</p></div></noscript>
+</main>
+<script>
+(function () {
+  var CSRF = {{ (csrf_token or "") | tojson }};
+  var k = new URLSearchParams(location.search).get('k') || '';
+  var $ = function (id) { return document.getElementById(id); };
+  function hien(id) { ['vl-dang', 'vl-doi', 'vl-loi'].forEach(function (x) { $(x).hidden = x !== id; }); }
+  // Link sai / đã đổi (401): thử lại vô ích → chỉ còn lối đăng nhập bằng mật khẩu. Lỗi mạng / máy chủ: cho Thử lại.
+  function loi(chu, thuLai) { $('vl-loi-chu').textContent = chu; $('vl-thu-lai').hidden = !thuLai; hien('vl-loi'); }
+  function thongBao(status, j) {
+    if (status === 429) return 'Mở link quá nhiều lần — đợi vài phút rồi bấm lại link.';
+    try {
+      var m = JSON.parse(JSON.parse(j._server_messages || '[]')[0] || '{}').message;
+      if (m) return String(m).replace(/<[^>]+>/g, '');
+    } catch (e) { /* bỏ qua */ }
+    if (String(j.exc_type || '').indexOf('CSRF') >= 0) return 'Trang đã cũ — bấm Thử lại.';
+    return 'Không mở được phiếu lương (lỗi ' + status + ') — bấm Thử lại.';
+  }
+  function goi(doi) {
+    hien('vl-dang');
+    fetch('/api/method/ns.api.dang_nhap.vao', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'X-Frappe-CSRF-Token': CSRF },
+      body: JSON.stringify({ k: k, doi: doi ? 1 : 0 })
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        var m = j && j.message;
+        if (r.ok && m && m.ok) { location.replace(m.chuyen || '/phieuluong'); return; }
+        if (r.ok && m && m.can_doi) {
+          $('vl-dang-dung').textContent = m.dang_dung || '';
+          $('vl-ten').textContent = m.ten || '';
+          hien('vl-doi');
+          return;
+        }
+        loi(thongBao(r.status, j || {}), r.status !== 401);
+      });
+    }).catch(function () { loi('Không kết nối được máy chủ — kiểm tra mạng rồi bấm Thử lại.', true); });
+  }
+  $('vl-dong-y').onclick = function () { goi(1); };
+  // Thử lại = tải lại trang (lấy CSRF mới nếu phiên trên máy vừa đổi)
+  $('vl-thu-lai').onclick = function () { location.reload(); };
+  if (!k) loi('Link thiếu mã đăng nhập — hãy mở đúng link phòng nhân sự gửi.', false);
+  else goi(0);
+})();
+</script>
+</body>
+</html>

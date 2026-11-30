@@ -17,7 +17,7 @@ prefix `ns_`; mọi quyền kiểm ở server (`ns.api.guard`); tham số lươn
 cd /home/frappe/frappe-bench
 bench get-app ns https://github.com/mrhuychien/ns        # hoặc đã có sẵn trong apps/
 bench --site site1.local install-app ns
-bench --site site1.local migrate                          # Custom Field ns_* trên Employee + 2 DocType + role NS Cong Nhan
+bench --site site1.local migrate                          # Custom Field ns_* trên Employee + 3 DocType + role NS Cong Nhan
 bench build --app ns                                      # đẩy public/ns ra /assets/ns/ns
 bench restart
 bench --site site1.local execute ns.setup.backfill.run    # backfill 1 lần (idempotent; thêm --kwargs "{'dry_run':1}" để xem trước)
@@ -47,11 +47,12 @@ Nghiệm thu nhanh: mở `https://a.rongvanghoanggia.com/ns` bằng user có rol
 (Đóng BHXH ≈ 48 · Không đóng ≈ 30 · Tạm nghỉ 18 · Đã nghỉ 6). User chỉ có role `Employee` → trang
 "Không có quyền"; gọi thẳng API → `PermissionError`. Guest → chuyển về `/login?redirect-to=/ns`.
 
-Nghiệm thu phiếu lương công nhân: HR Manager vào `/ns#/tai-khoan` → **＋ Tạo tài khoản** cho 1 công nhân → **In thẻ**
-→ quét QR bằng điện thoại. Máy đang đăng nhập tài khoản phòng nhân sự thì thấy phiếu của chủ thẻ ở chế độ *xem như
-công nhân* → bấm **Đăng xuất để thử đăng nhập bằng thẻ** → đăng nhập SĐT + mật khẩu trên thẻ → quay lại đúng thẻ, thấy
-phiếu lương của người đó (tháng chưa duyệt ghi *Tạm tính*); sửa địa chỉ thành `/phieuluong?nv=<mã người khác>` → vẫn chỉ là
-phiếu của mình.
+Nghiệm thu phiếu lương công nhân: HR Manager vào `/ns#/tai-khoan` → **＋ Tạo tài khoản** cho 1 công nhân → màn kết quả
+có **QR to** → công nhân quét bằng điện thoại của mình → **vào thẳng phiếu lương, không gõ gì**. Bấm **📋 Sao chép link**
+→ dán vào Zalo gửi công nhân → công nhân bấm là vào. Thấy phiếu lương của người đó (tháng chưa duyệt ghi *Tạm tính*),
+lịch thu nhập từng ngày (bấm một ngày → cuộn tới ngày đó), mục Khấu trừ; sửa địa chỉ thành
+`/phieuluong?nv=<mã người khác>` → vẫn chỉ là phiếu của mình. Bấm link trên máy đang đăng nhập tài khoản phòng nhân sự
+→ trang **hỏi trước** khi đổi tài khoản.
 
 ## Cấu trúc
 
@@ -70,7 +71,8 @@ ns/
     canh_bao.py            §6 cảnh báo (dùng chung danh sách / hồ sơ / việc)
     phieu_luong.py         view model phiếu lương (port thẻ sx D110 + D234) cho SalaryDay + SX Phieu Luong · xem (HR)
     cong_nhan.py           công nhân tự xem: cac_thang · phieu — nhân viên suy từ phiên đăng nhập (ns_tai_khoan)
-    tai_khoan.py           tài khoản xem lương: danh_sach · cua_nv · tao · cap_lai · khoa · go
+    tai_khoan.py           tài khoản xem lương: danh_sach · cua_nv · tao · cap_lai · khoa · go · link · doi_link
+    dang_nhap.py           link / QR đăng nhập một chạm: cap · xoa (gọi từ tai_khoan) · vao (allow_guest, chỉ POST)
     nhan_vien.py           danh_sach · chi_tiet · luu · tao
     su_kien.py · lich_su.py · cong_luong.py · luong.py · viec.py · bo_sung.py
   events/employee.py       đồng bộ ns_dong_bhxh ← custom_bảo_hiểm; sự kiện tự động (khoa_tu_dong idempotent)
@@ -79,13 +81,15 @@ ns/
   setup/install.py         dam_bao_role: tạo role NS Cong Nhan nếu thiếu (after_install / after_migrate)
   ns/doctype/ns_giay_to    bảng con Giấy tờ (Employee.ns_giay_to)
   ns/doctype/ns_su_kien    sự kiện timeline, NSSK-.#####
+  ns/doctype/ns_ma_dang_nhap   mã link đăng nhập một chạm (mỗi tài khoản một bản ghi; mã mã hoá + SHA-256)
   fixtures/custom_field.json   11 Custom Field ns_* trên Employee (insert_after vn_province) — gồm ns_tai_khoan
   www/ns.py · www/ns.html  context bridge NS_CONTEXT + import map (cache-bust) + build handshake
   www/phieuluong.py/.html  trang công nhân /phieuluong (Guest → /login?redirect-to=/phieuluong)
+  www/vaoluong.py/.html    đích của link / QR một chạm — trang tự chứa, JS POST mã (không đăng nhập bằng GET)
   public/ns/               shell.js · shell.css · lib/ · components/ · views/{danh_sach,ho_so,bo_sung,luong,viec,tai_khoan}.js
     cong_nhan.js           trang /phieuluong (BUILD khớp SHELL_BUILD của www/phieuluong.py)
-    components/phieu_luong.js  HTML phiếu lương dùng chung (HR + công nhân)
-    components/tai_khoan.js    tạo / cấp lại / khoá / gỡ / tạo hàng loạt + hiện mật khẩu một lần
+    components/phieu_luong.js  HTML phiếu lương dùng chung (HR + công nhân) + lịch từng ngày (bấm → cuộn tới ngày)
+    components/tai_khoan.js    tạo / cấp lại / khoá / gỡ / tạo hàng loạt + mật khẩu một lần + QR / link một chạm
     lib/inthe.js · vendor/qrcode.js   in thẻ đăng nhập (QR SVG, MIT — chép từ app sx)
 scripts/                   verify.sh · fakefrappe.py · server-thu.py · test-*.py · test-giaodien.mjs (xem "Kiểm trước khi ship")
 ```
@@ -139,14 +143,24 @@ Một view model (`ns/api/phieu_luong.py`) + một component (`components/phieu_
 Thứ tự như phiếu giấy (thẻ Phiếu lương của sx):
 
 - **Thực nhận** (to) · ngày công / ngày SX (+ làm thêm, lương cơ bản với công nhật).
-- **Các khoản** → **Tổng thu nhập** → trừ (tiền phạt, bảo hiểm) → **Thực nhận**; chỉ hiện khoản khác 0. Công nhật thêm
-  dòng *Trong đó chuyển khoản* (`luongck`).
+- **Thu nhập**: các khoản cộng (chỉ khoản khác 0) → **Tổng thu nhập**.
+- **Lịch từng ngày** (ngay dưới Tổng thu nhập — yêu cầu 30/11/2026): lưới tháng T2 → CN. Khoán: mỗi ô ghi **thu nhập
+  ngày** của phiếu, viết gọn (`277,4k`, `15,4tr`); ngày có sản phẩm chưa có giá tô vàng. Công nhật: ô ghi **công** + giờ
+  làm thêm (`1`, `0,5`, `+2,5h`) — phiếu công nhật không lưu tiền từng ngày (Client Script tính cả tháng), ns không tự
+  nhân ra. Ô có số là nút: **bấm → cuộn tới đúng ngày đó** ở bảng Từng ngày / Chấm công (dừng ngay dưới đầu cột đang
+  dính, nháy vàng); đầu mỗi ngày khoán có **↑ Lịch** để quay lên. Chạy cả trong modal Xem phiếu (khung cuộn riêng).
+- **Khấu trừ** — luôn có, kể cả 0 đồng: **Bảo hiểm xã hội** (`bao_hiem` / `baohiem` của phiếu), **Các khoản phạt** + từng
+  lỗi ngay bên dưới (lý do, số lượng × giá), **Tổng khấu trừ**. Đúng hai khoản controller sx / Client Script cộng vào
+  tổng khấu trừ; phiếu cũ sửa tay mà tổng lệch → phần lệch hiện thành *Khấu trừ khác* (không sửa số phiếu). Màn nhân sự
+  (không phải công nhân): phiếu **nháp** chưa trừ bảo hiểm mà hồ sơ có *Bảo hiểm (mức trừ/tháng)* → nhắc kiểm trước khi
+  duyệt.
+- **Thực nhận** (= tổng thu nhập − tổng khấu trừ, số của phiếu). Công nhật thêm dòng *Trong đó chuyển khoản* (`luongck`).
 - **Sản phẩm trong tháng** (khoán): gộp theo mã + cách làm + đơn giá; làm theo giờ mỗi mức một dòng (số GIỜ × đơn giá).
 - **Từng ngày** (khoán, D234): bảng *Sản phẩm · SL · Đơn giá · Thành tiền*, mỗi ngày một nhóm — đầu ngày (thứ, chấm ăn),
   sản phẩm của ngày (giữ thứ tự ghi, làm theo giờ xuống cuối, giá cao trước), **Cộng ngày** = thu nhập ngày của phiếu,
   có hệ số / tiền ăn thì ghi phép tính (`lương SP 214.500 × 1,2 + tiền ăn 20.000`). Dòng chưa có giá ghi **⚠ chưa có giá**.
 - **Chấm công từng ngày** (công nhật): ngày · thứ (Chủ nhật tô nền) · công · thêm giờ — số gốc của bảng chấm công.
-- **Lỗi phạt** (lý do, số lượng × giá) · ghi chú.
+- Ghi chú.
 
 Nguyên tắc giữ từ sx: **mọi số tiền lấy nguyên từ phiếu** (controller sx / Client Script SalaryDay đã tính) — ns chỉ
 gộp dòng để trình bày, không tính lại. Đọc mềm: site thiếu app sx / thiếu cột → không vỡ. Bảng vừa màn 360px (không
@@ -156,9 +170,29 @@ kéo ngang), đầu cột dính khi cuộn (cả trong modal). Lý do phạt c�
 ## Công nhân đăng nhập xem phiếu lương (`/phieuluong`)
 
 **Quy trình HR:** `/ns#/tai-khoan` (HR Manager) → chọn người → **＋ Tạo tài khoản** (SĐT lấy từ hồ sơ, sửa được) hoặc
-tích nhiều người → **Tạo tài khoản cho người đã chọn** → **🖨️ In thẻ** (tên, mã NV, QR mở `/phieuluong`, SĐT, mật khẩu)
-→ đưa tận tay. Mật khẩu **chỉ hiện một lần**; mất thẻ / quên → **Cấp lại mật khẩu** (mật khẩu mới + đăng xuất mọi máy).
-Công nhân quét QR → đăng nhập SĐT + mật khẩu → vào thẳng phiếu lương; 👤 → Đổi mật khẩu (`/update-password`).
+tích nhiều người → **Tạo tài khoản cho người đã chọn**. Màn kết quả: mật khẩu (**chỉ hiện một lần**) + **QR đăng nhập
+một chạm** — công nhân đứng đó quét bằng điện thoại của mình là vào, không gõ gì — + **📋 Sao chép link** (dán Zalo) /
+**↗ Gửi qua Zalo…** (điện thoại: bảng chia sẻ) + **🖨️ In thẻ** (tên, mã NV, QR đăng nhập, địa chỉ ngắn, SĐT, mật khẩu).
+Sau này: nút **🔗 Link đăng nhập** ở mỗi dòng (và ô tài khoản trong hồ sơ) — lấy lại ĐÚNG link cũ để gửi lại, xem link đã
+dùng mấy lần, **🔄 Đổi link** khi gửi nhầm người. Mất thẻ / quên → **Cấp lại mật khẩu** (mật khẩu mới + link / QR mới +
+đăng xuất mọi máy). Công nhân không quét được thì vẫn đăng nhập SĐT + mật khẩu ở `/phieuluong`; 👤 → Đổi mật khẩu
+(`/update-password`).
+
+### Link / QR đăng nhập một chạm (`/vaoluong?k=…` — `ns/api/dang_nhap.py`, DocType `NS Ma Dang Nhap`)
+
+| | |
+|---|---|
+| Ai có link | **Chỉ tài khoản riêng của app** (mọi role ⊆ {NS Cong Nhan}, không Desk). Tài khoản dùng chung (QC có tài khoản sx, văn phòng có Desk) **không bao giờ** có link — ai cầm link sẽ vào được cả chức năng kia; thẻ của họ giữ QR `/phieuluong?the=` + mật khẩu |
+| Mã | 24 ký tự ngẫu nhiên (144 bit). Lưu **mã hoá** (ô Password → `__Auth`) để HR chép lại link cũ; tra bằng SHA-256 (`ma_bam`, unique). Không bảng nào có bản rõ |
+| Đăng nhập | Trang `/vaoluong` **không đọc mã, không đăng nhập**: Zalo / Messenger tự mở link để dựng ô xem trước — đăng nhập bằng GET là máy chủ app chat nhận phiên của công nhân. JavaScript trên máy công nhân POST mã về `ns.api.dang_nhap.vao` (allow_guest, chỉ POST, giới hạn 120 lượt / 10 phút / IP — rộng vì cả xưởng chung một IP Wi-Fi) → `login_as` → `/phieuluong` (thay trang có mã trong lịch sử). Trang tự chứa, `no-referrer`, không tải gì từ máy chủ khác; `<head>` chung chung |
+| Kiểm lại mỗi lần vào | Mã khớp + tài khoản đang bật + vẫn là tài khoản riêng (được thêm role sau này → link thôi dùng được) + vẫn gắn đúng hồ sơ. Sai bất cứ điều gì → một câu chung "link không còn dùng được" |
+| Máy đang đăng nhập người khác | Trang **hỏi trước** ("Máy này đang đăng nhập tài khoản X — mở phiếu lương của Y?"); đồng ý mới bỏ phiên của X **trên máy đó** rồi vào |
+| Thu hồi | **🔄 Đổi link** (gửi nhầm người): link + QR cũ chết ngay **và đăng xuất mọi máy** của tài khoản (người nhận nhầm đã bấm cũng bị đá ra), mật khẩu giữ nguyên. **Cấp lại mật khẩu**: đổi cả link + đăng xuất mọi máy (mất thẻ). **Khoá**: link không vào được (mở khoá thì dùng lại). **Gỡ**: xoá luôn link |
+| Phiên | Phiên Frappe bình thường — hết hạn theo *System Settings → Session Expiry*; hết thì bấm lại link (link không hết hạn) |
+| Xem / thu hồi trên Desk | `/desk/ns` → *Link đăng nhập công nhân* (System Manager): ai có link, dùng lần cuối, số lần; xoá bản ghi = thu hồi |
+
+Site **chưa migrate** DocType mới: tạo tài khoản vẫn chạy như cũ (thẻ in QR `/phieuluong?the=`, đăng nhập bằng mật
+khẩu); nút 🔗 báo chạy `migrate`.
 
 **Thiết kế (kiểm ở server, test trong `scripts/`):**
 
@@ -175,10 +209,10 @@ Công nhân quét QR → đăng nhập SĐT + mật khẩu → vào thẳng phi�
 | Quyền màn Tài khoản | Xem: HR User / HR Manager / System Manager. Tạo / cấp lại / khoá / gỡ: **HR Manager / System Manager** |
 | Gỡ | Hết xem lương ngay; tài khoản riêng bị khoá luôn (không để tài khoản mồ côi), tài khoản dùng chung chỉ bỏ role NS |
 
-QR trên thẻ chứa **địa chỉ trang + mã NV chủ thẻ** — `/phieuluong?the=<mã NV>` (không phải mã đăng nhập một lần như
-thẻ QC của sx; chữ in trên thẻ vẫn là địa chỉ ngắn `…/phieuluong` để gõ tay). Người nhặt được thẻ vẫn cần mật khẩu,
-nhưng mật khẩu in ngay trên thẻ nên vẫn dặn giữ thẻ như chìa khoá. HR cấp lại mật khẩu thì Frappe gửi thông báo "mật
-khẩu đã đổi" tới email giả (không ai nhận) — đúng như tài khoản sx.
+QR trên thẻ: tài khoản riêng của app → **link đăng nhập một chạm** (quét là vào); tài khoản dùng chung → **địa chỉ
+trang + mã NV chủ thẻ** `/phieuluong?the=<mã NV>`. Chữ in trên thẻ luôn là địa chỉ ngắn `…/phieuluong` để gõ tay (không
+in mã). QR và mật khẩu đều là chìa khoá — thẻ dặn giữ kỹ, mất thẻ thì **Cấp lại** (đổi cả hai). HR cấp lại mật khẩu thì
+Frappe gửi thông báo "mật khẩu đã đổi" tới email giả (không ai nhận) — đúng như tài khoản sx.
 
 **Quét thẻ khi điện thoại đang đăng nhập sẵn** (Safari giữ phiên — hay gặp khi phòng nhân sự quét thử thẻ trên máy
 mình; trước bản này ra "Tài khoản chưa gắn với hồ sơ nhân viên"):
@@ -190,8 +224,9 @@ mình; trước bản này ra "Tài khoản chưa gắn với hồ sơ nhân vi�
 | tài khoản phòng nhân sự | phiếu của X ở chế độ **xem như công nhân** — có cả phiếu tạm tính — + thanh "Thẻ của X…" + nút **Đăng xuất để thử đăng nhập bằng thẻ** |
 | người khác (không phải HR) | "Thẻ này không phải của tài khoản đang đăng nhập" + tên tài khoản đang đăng nhập + nút **Đăng xuất để đăng nhập bằng thẻ này** — không tải phiếu nào, không nói thẻ của ai (mã trên địa chỉ ai cũng gõ được) |
 
-Thẻ in trước bản này (QR là `/phieuluong` trơn) vẫn dùng bình thường trên máy công nhân; quét trên máy đang đăng nhập
-tài khoản khác thì màn báo ghi rõ **đang đăng nhập bằng tài khoản nào** kèm nút đăng xuất — không cần in lại.
+Thẻ in trước bản này (QR là `/phieuluong` trơn hoặc `?the=`) vẫn dùng bình thường (đăng nhập bằng mật khẩu); muốn
+quét là vào thì in lại thẻ từ **🔗 Link đăng nhập → 🖨️ In thẻ** (thẻ không có mật khẩu — ghi "mật khẩu đang dùng"),
+hoặc chỉ cần gửi link qua Zalo.
 
 ## Icon NS ngoài trang chủ Desk
 
@@ -241,13 +276,19 @@ từng ngày, giờ, chưa có giá, Σ khoản = tổng thu nhập, quyền), `
 truyền mã người khác, phiếu tạm tính mặc định + tắt bằng site_config, dòng "tiền chờ cập nhật" khi P1 chưa bật, xem
 như công nhân), `test-taikhoan.py` (tạo theo SĐT,
 xác nhận gắn tài khoản sẵn có, không đụng tài khoản dùng chung / Administrator, khoá → đăng xuất, gỡ);
+`test-dangnhap.py` (link một chạm: mã mã hoá — không bản rõ trong DB, link ổn định / đổi link / cấp lại → link cũ chết,
+khoá / thêm role / gỡ hồ sơ → không vào, tài khoản dùng chung không bao giờ có link, máy đang đăng nhập người khác phải
+hỏi, chỉ POST + rate limit, quyền, site chưa migrate);
 `test-desk.py` (workspace nạp được — đúng chỗ, content ↔ card / shortcut, link chỉ tới DocType chắc có, URL trỏ màn
 có thật; ô màn Apps — route khớp mẫu Desk, logo SVG, has_permission, không app_logo_url; icon — thư mục chỉ .json, tên
 tệp = scrub(tên), nhãn = app_title, link = route; ai thấy; patch bố cục đã lưu — chỉ người có quyền, cuối hàng, giữ thứ
 tự, ASCII, chạy lại không ghi); `test-giaodien.mjs` — Chromium thật ở màn 360px, chạy **API Python thật** trên Frappe giả (`scripts/server-thu.py`),
 trang dựng từ chính `www/*.html`: bảng từng ngày đúng cột (port test D234 của sx), không kéo ngang, đầu cột dính,
-không chèn HTML, chọn tháng / tải lại giữ tháng, trình duyệt không gửi mã nhân viên, đăng xuất, màn Tài khoản (tạo hàng
-loạt, in thẻ có QR, HR User không thấy nút sửa), modal Xem phiếu, hồ sơ → Công & lương. `NS_SHOT=<thư mục>` để chụp ảnh.
+không chèn HTML, chọn tháng / tải lại giữ tháng, trình duyệt không gửi mã nhân viên, đăng xuất, lịch từng ngày (đúng cột
+thứ, ô gọn không tràn, bấm → đúng dòng ngay dưới đầu cột dính, cả trong modal; ↑ Lịch), mục Khấu trừ, màn Tài khoản
+(tạo hàng loạt, QR trên màn = mã thật, Sao chép link, in thẻ QR = link, HR User không thấy nút sửa), bấm link trên máy
+công nhân / máy xem trước không JS / máy đang đăng nhập HR (hỏi trước), Đổi link → link cũ chết, modal Xem phiếu, hồ sơ
+→ Công & lương. `NS_SHOT=<thư mục>` để chụp ảnh.
 
 ## Không làm v1 / v1.1
 

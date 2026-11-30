@@ -5,7 +5,10 @@
 //   · cột lệch, giờ lẻ làm tròn, dòng chưa có giá hiện "0" như giá thật, cộng ngày không khớp phiếu (port D234 sx);
 //   · bảng rộng hơn màn điện thoại 360px; cuộn xuống cuối tháng mất đầu cột;
 //   · tên hàng lạ chèn HTML; tháng nháp lọt ra; trình duyệt gửi mã nhân viên (đoán mã đọc lương người khác);
-//   · màn tài khoản: mật khẩu không hiện / thẻ in không có QR; HR User thấy nút tạo.
+//   · màn tài khoản: mật khẩu không hiện / thẻ in không có QR; HR User thấy nút tạo;
+//   · lịch từng ngày: ô sai cột thứ, bấm không tới đúng ngày / bị đầu cột dính che; khấu trừ thiếu BHXH / phạt;
+//   · link đăng nhập một chạm: QR / link không phải mã thật, bấm link không vào, đăng nhập bằng GET (Zalo xem
+//     trước), máy đang đăng nhập người khác bị đổi tài khoản không hỏi, đổi link mà link cũ vẫn vào.
 // Chạy: node scripts/test-giaodien.mjs   (verify.sh gọi sẵn). NS_SHOT=<thư mục> để chụp ảnh xem bằng mắt.
 import { existsSync, mkdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -55,7 +58,27 @@ async function moTrang(user, { w = 360, h = 740 } = {}) {
 }
 const gon = (s) => (s || '').replace(/\s+/g, ' ').trim();
 const bangNgay = (p, sel = '.ns-pl-ngay') => p.$$eval(`${sel} tbody`, (tb) => tb.map((t) => [...t.rows]
-    .map((r) => [...r.cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim()))));
+    .map((r) => [...r.cells].map((c) => {
+        const k = c.cloneNode(true);
+        k.querySelectorAll('button').forEach((b) => b.remove());          // nút "↑ Lịch" ở đầu ngày
+        return k.textContent.replace(/\s+/g, ' ').trim();
+    }))));
+// Chờ cuộn mượt (scrollIntoView smooth) dừng hẳn rồi mới đo
+const choCuonXong = async (p, sel = null) => {
+    await p.waitForTimeout(150);                                         // cho cuộn mượt kịp bắt đầu
+    await p.evaluate(() => { window.nsCuonCu = undefined; });
+    await p.waitForFunction((s) => {
+        const el = s ? document.querySelector(s) : document.scrollingElement;
+        const y = el.scrollTop;
+        const cu = window.nsCuonCu;
+        window.nsCuonCu = y;
+        return cu === y;
+    }, sel, { polling: 120, timeout: 5000 });
+};
+// Ô lịch → [ngày, chữ trong ô, lớp]
+const oLich = (p, sel = '#cn-phieu') => p.$$eval(`${sel} .ns-pl-lich-o:not(.ns-pl-lich-trong)`, (o) => o.map((x) => ({
+    nut: x.tagName === 'BUTTON', den: x.dataset.plDen || null, chu: [...x.querySelectorAll('span')].map((s) => s.textContent).join('|'),
+    lop: x.className, tran: x.scrollWidth > x.clientWidth + 0.5, trai: Math.round(x.getBoundingClientRect().left) })));
 const tranNgang = (p) => p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const chup = async (p, ten) => { if (SHOT) await p.screenshot({ path: join(SHOT, `${ten}.png`), fullPage: true }); };
 
@@ -133,11 +156,57 @@ try {
         kiem('cuộn tới cuối tháng: đầu cột dính ngay dưới thanh tiêu đề', Math.abs(dinh.th - dinh.hd) <= 1, JSON.stringify(dinh));
         await chup(p, 'cn-khoan-t11');
 
+        // ── lịch thu nhập từng ngày (yêu cầu 30/11/2026) ──
+        await p.evaluate(() => window.scrollTo(0, 0));
+        const thu = await p.$$eval('#cn-phieu .ns-pl-lich-thu', (t) => t.map((x) => [x.textContent, Math.round(x.getBoundingClientRect().left)]));
+        kiem('lịch: 7 cột T2 → CN, nằm ngay dưới Tổng thu nhập (trước Khấu trừ)', thu.map((x) => x[0]).join() === 'T2,T3,T4,T5,T6,T7,CN'
+            && await p.evaluate(() => {
+                const muc = [...document.querySelectorAll('#cn-phieu .ns-pl-muc')].map((x) => x.textContent);
+                return muc.indexOf('Lịch thu nhập từng ngày') === muc.indexOf('Thu nhập') + 1 && muc.indexOf('Khấu trừ') === muc.indexOf('Thu nhập') + 2;
+            }), JSON.stringify(thu));
+        const o11 = await oLich(p);
+        kiem('30 ô ngày; 01/11/2026 (Chủ nhật) rơi đúng cột CN', o11.length === 30 && o11[0].trai === thu[6][1], JSON.stringify(o11[0]));
+        kiem('ngày có làm là NÚT, ghi thu nhập ngày gọn (277,4k · 90k · 30k · 15,4tr); ngày không làm không bấm được',
+            JSON.stringify(o11.filter((x) => x.nut).map((x) => [x.den, x.chu])) === JSON.stringify([['2026-11-01', '1|277,4k'],
+                ['2026-11-02', '2|90k'], ['2026-11-03', '3|30k'], ['2026-11-04', '4|15,4tr']]) && o11.filter((x) => x.nut).length === 4,
+            JSON.stringify(o11.filter((x) => x.nut)));
+        kiem('… ngày có sản phẩm chưa có giá tô vàng (02/11); Chủ nhật số đỏ (1, 8, 15, 22, 29)',
+            o11[1].lop.includes('ns-pl-lich-canh') && !o11[0].lop.includes('ns-pl-lich-canh')
+            && o11.filter((x) => x.lop.includes('ns-pl-lich-cn')).map((x) => x.chu.split('|')[0]).join() === '1,8,15,22,29');
+        kiem('… không ô nào tràn chữ ở màn 360px', o11.every((x) => !x.tran), JSON.stringify(o11.filter((x) => x.tran)));
+        kiem('… nút có nhãn đọc màn hình đủ số tiền', (await p.getAttribute('[data-pl-den="2026-11-01"]', 'aria-label')) === 'Ngày 01/11: 277.400 đ — xem chi tiết');
+        await p.click('#cn-phieu [data-pl-den="2026-11-01"]');
+        await choCuonXong(p);
+        const toi = await p.evaluate(() => {
+            const r = document.querySelector('#cn-phieu [data-pl-ngay="2026-11-01"]').getBoundingClientRect();
+            const th = document.querySelector('#cn-phieu .ns-pl-ngay thead th').getBoundingClientRect();
+            return { dong: Math.round(r.top), th: Math.round(th.bottom), cao: window.innerHeight,
+                sang: document.querySelector('#cn-phieu [data-pl-ngay="2026-11-01"]').closest('tbody').classList.contains('ns-pl-sang') };
+        });
+        kiem('bấm ngày 1 → cuộn tới ĐÚNG dòng 01/11, ngay dưới đầu cột đang dính (không bị che), nháy sáng',
+            toi.dong >= toi.th - 1 && toi.dong <= toi.th + 24 && toi.sang, JSON.stringify(toi));
+        await p.click('#cn-phieu [data-pl-ngay="2026-11-01"] .ns-pl-ve-lich');
+        await choCuonXong(p);
+        const lich = await p.evaluate(() => ({ lich: Math.round(document.querySelector('#cn-phieu .ns-pl-lich').getBoundingClientRect().top),
+            hd: Math.round(document.querySelector('.ns-header').getBoundingClientRect().bottom) }));
+        kiem('"↑ Lịch" ở đầu ngày → cuộn về lịch (ngay dưới thanh tiêu đề)', lich.lich >= lich.hd && lich.lich <= lich.hd + 30, JSON.stringify(lich));
+        await p.click('#cn-phieu [data-pl-den="2026-11-04"]');
+        await choCuonXong(p);
+        const t4cuoi = await p.evaluate(() => {
+            const r = document.querySelector('#cn-phieu [data-pl-ngay="2026-11-04"]').getBoundingClientRect();
+            return { tren: r.top, duoi: r.bottom, cao: window.innerHeight, sang: !!document.querySelector('#cn-phieu tbody.ns-pl-sang [data-pl-ngay="2026-11-04"]') };
+        });
+        kiem('bấm ngày cuối (trang hết chỗ cuộn) → dòng ngày đó vẫn hiện trong màn + nháy sáng',
+            t4cuoi.tren >= 56 && t4cuoi.duoi <= t4cuoi.cao && t4cuoi.sang, JSON.stringify(t4cuoi));
+        if (SHOT) await p.screenshot({ path: join(SHOT, 'cn-lich-bam-ngay.png') });
+        await p.evaluate(() => window.scrollTo(0, 0));
+
         await p.click('#cn-lui');
         await p.waitForFunction(() => location.hash === '#2026-10' && document.querySelector('.ns-pl-tong-chinh b')?.textContent.includes('7.260.000'));
         const t10 = gon(await p.textContent('#cn-phieu'));
-        kiem('‹ sang T10: địa chỉ ghi #2026-10, phạt + bảo hiểm trong khấu trừ',
-            t10.includes('Hộp móp') && t10.includes('− 20.000 đ') && t10.includes('Bảo hiểm − 500.000 đ'), t10.slice(0, 300));
+        kiem('‹ sang T10: mục Khấu trừ — BHXH, các khoản phạt + từng lỗi, tổng khấu trừ; rồi thực nhận',
+            /Khấu trừ ?Bảo hiểm xã hội − 500\.000 đ ?Các khoản phạt − 20\.000 đ ?Hộp móp ?2 × 10\.000 đ − 20\.000 đ ?Tổng khấu trừ − 520\.000 đ ?Thực nhận.*7\.260\.000 đ/.test(t10), t10.slice(0, 500));
+        kiem('… phiếu không có ngày nào → không vẽ lịch', !(await p.$('#cn-phieu .ns-pl-lich')));
         kiem('… T10 là tháng cũ nhất: ‹ tắt, › bật', (await p.$eval('#cn-lui', (b) => b.disabled)) && !(await p.$eval('#cn-toi', (b) => b.disabled)));
         kiem('… tháng đã duyệt không có dòng "tạm tính"', !t10.includes('tạm tính'));
         await p.reload({ waitUntil: 'domcontentloaded' });
@@ -171,14 +240,30 @@ try {
         await p.click('#cn-lui');
         await p.waitForFunction(() => document.querySelector('.ns-pl-tong-chinh b')?.textContent.includes('6.950.000'));
         const txt = gon(await p.textContent('#cn-phieu'));
-        kiem('các khoản → tổng thu nhập → trừ → thực nhận, kèm phần chuyển khoản',
-            /Lương ngày công 6\.000\.000 đ.*Tổng thu nhập 7\.530\.000 đ.*Tiền phạt − 30\.000 đ.*Bảo hiểm − 550\.000 đ.*Thực nhận 6\.950\.000 đ.*Trong đó chuyển khoản 5\.000\.000 đ/.test(txt), txt.slice(0, 400));
+        kiem('thu nhập → tổng thu nhập → lịch → khấu trừ (BHXH, phạt, tổng) → thực nhận, kèm phần chuyển khoản',
+            /Lương ngày công 6\.000\.000 đ.*Tổng thu nhập 7\.530\.000 đ.*Lịch công từng ngày.*Khấu trừ ?Bảo hiểm xã hội − 550\.000 đ ?Các khoản phạt − 30\.000 đ.*Tổng khấu trừ − 580\.000 đ ?Thực nhận.*6\.950\.000 đ ?Trong đó chuyển khoản 5\.000\.000 đ/.test(txt), txt.slice(0, 700));
+        const o10 = await oLich(p);
+        const thu10 = await p.$$eval('#cn-phieu .ns-pl-lich-thu', (t) => t.map((x) => Math.round(x.getBoundingClientRect().left)));
+        kiem('lịch công nhật: 01/10/2026 (Thứ 5) đúng cột T5; ô ghi CÔNG + giờ làm thêm (không tự tính tiền ngày)',
+            o10.length === 31 && o10[0].trai === thu10[3] && o10[0].chu === '1|1|+2,5h' && o10[2].chu === '3|0,5' && o10[4].chu === '5|1',
+            JSON.stringify(o10.slice(0, 5)));
+        kiem('… 26 ngày có công bấm được; 27 → 31 không', o10.filter((x) => x.nut).length === 26 && o10.slice(26).every((x) => !x.nut));
+        kiem('… chú thích nói rõ tiền công nhật tính cả tháng', gon(await p.textContent('#cn-phieu .ns-pl-lich-chu')).includes('Tiền công nhật tính cả tháng'));
+        await p.click('#cn-phieu [data-pl-den="2026-10-05"]');
+        await choCuonXong(p);
+        const t5 = await p.evaluate(() => {
+            const r = document.querySelector('#cn-phieu [data-pl-ngay="2026-10-05"]');
+            const th = document.querySelector('#cn-phieu .ns-pl-cc thead th').getBoundingClientRect();
+            return { dong: Math.round(r.getBoundingClientRect().top), th: Math.round(th.bottom), sang: r.classList.contains('ns-pl-sang'), chu: r.cells[0].textContent.replace(/\s+/g, ' ').trim() };
+        });
+        kiem('bấm ngày 5 → dòng 05/10 của bảng chấm công, ngay dưới đầu cột, nháy sáng', t5.dong >= t5.th - 1 && t5.dong <= t5.th + 24
+            && t5.sang && t5.chu === '05/10 · Thứ 2', JSON.stringify(t5));
         const cc = await p.$$eval('.ns-pl-cc tbody tr', (r) => r.map((x) => [x.className, [...x.cells].map((c) => c.textContent.replace(/\s+/g, ' ').trim())]));
         kiem('bảng chấm công: đủ 26 ngày, ngày · thứ | công | thêm giờ', cc.length === 26
             && JSON.stringify(cc[0][1]) === JSON.stringify(['01/10 · Thứ 5', '1', '2,5 giờ']) && JSON.stringify(cc[2][1]) === JSON.stringify(['03/10 · Thứ 7', '0,5', '–']), JSON.stringify(cc.slice(0, 3)));
         kiem('Chủ nhật tô nền (04, 11, 18, 25/10)', cc.filter((x) => x[0].includes('ns-pl-cn')).map((x) => x[1][0].slice(0, 2)).join() === '04,11,18,25');
-        const phat = gon(await p.innerText('#cn-phieu .ns-pl-list:last-of-type'));
-        kiem('lý do phạt + phép tính (số lượng × giá) + số tiền trừ', phat === 'Đi muộn 3 × 10.000 đ − 30.000 đ', phat);
+        const phat = gon(await p.innerText('#cn-phieu .ns-pl-row-con'));
+        kiem('từng lỗi phạt ngay dưới "Các khoản phạt": lý do + phép tính (số lượng × giá) + số tiền trừ', phat === 'Đi muộn 3 × 10.000 đ − 30.000 đ', phat);
         kiem('không kéo ngang ở 360px', (await tranNgang(p)) <= 0);
         await chup(p, 'cn-nhat-t10');
         await ctx.close();
@@ -309,21 +394,109 @@ try {
         kiem('tạo hàng loạt: Cường được cấp (SĐT chuẩn hoá), người chưa có SĐT được liệt kê để làm riêng',
             kq.includes('Lê Văn Cường') && kq.includes('0901234567') && kq.includes('Phạm Không Số: Hồ sơ chưa có số điện thoại'), kq);
         kiem('mật khẩu hiện MỘT lần, 8 ký tự', /^[A-Za-z2-9]{8}$/.test(mk), mk);
+        // ── link đăng nhập một chạm: QR to trên màn + Sao chép (yêu cầu 30/11/2026) ──
+        const link1 = await p.inputValue('.ns-modal-content .ns-tk-link-o');
+        const ma1 = link1.split('?k=')[1] || '';
+        const maThat = (await (await fetch(`${GOCURL}/__test/link?u=0901234567@ns.local`)).json()).ma;
+        kiem('kết quả tạo: link đăng nhập /vaoluong?k=<mã thật của tài khoản>', link1.startsWith('https://a.example.vn/vaoluong?k=')
+            && ma1.length === 24 && ma1 === maThat, `${link1} / ${maThat}`);
+        const qrMan = await p.$eval('.ns-modal-content .ns-tk-qr svg path', (x) => x.getAttribute('d'));
+        const dQR = (u, o) => p.evaluate(async ([u2, o2]) => (await import('/assets/ns/ns/lib/inthe.js')).veQR(u2, o2).match(/<path d="([^"]+)"/)[1], [u, o]);
+        kiem('… QR TRÊN MÀN mã hoá đúng link đó (công nhân quét bằng điện thoại của mình là vào)', qrMan === await dQR(link1, 5));
+        await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: GOCURL });
+        await p.click('.ns-modal-content [data-tk-chep="0"]');
+        await p.waitForSelector('.ns-modal-content [data-tk-chep="0"]:has-text("Đã chép")');
+        kiem('… 📋 Sao chép link → bộ nhớ tạm đúng link (dán vào Zalo)', (await p.evaluate(() => navigator.clipboard.readText())) === link1);
+        kiem('… máy không có bảng chia sẻ → nút Gửi qua Zalo KHÔNG hiện (kiểm hiển thị thật, không chỉ thuộc tính hidden)',
+            !(await p.isVisible('.ns-modal-content [data-tk-chia="0"]')) && await p.evaluate(() => !navigator.share));
+        await chup(p, 'hr-ket-qua-link');
         const [the] = await Promise.all([ctx.waitForEvent('page'), p.click('#tk-in')]);
         await the.waitForLoadState();
         const theTxt = gon(await the.textContent('body'));
         kiem('in thẻ: QR (SVG) + SĐT + mật khẩu + địa chỉ /phieuluong', !!(await the.$('svg.qr path'))
             && theTxt.includes('0901234567') && theTxt.includes(mk) && theTxt.includes('/phieuluong'), theTxt.slice(0, 300));
         const qr = await the.$eval('svg.qr path', (x) => x.getAttribute('d'));
-        const mongDoi = await p.evaluate(async () => {
-            const m = await import('/assets/ns/ns/lib/inthe.js');
-            const d = (u) => m.veQR(u, 3).match(/<path d="([^"]+)"/)[1];
-            return { coThe: d('https://a.example.vn/phieuluong?the=HR-EMP-00003'), tron: d('https://a.example.vn/phieuluong') };
-        });
-        kiem('… QR mã hoá đúng /phieuluong?the=<mã NV chủ thẻ> (không phải địa chỉ trơn)', qr === mongDoi.coThe && qr !== mongDoi.tron);
-        kiem('… chữ in trên thẻ vẫn là địa chỉ ngắn để gõ tay', theTxt.includes('a.example.vn/phieuluong') && !theTxt.includes('the='));
+        kiem('… QR trên thẻ = LINK ĐĂNG NHẬP (quét là vào), không phải địa chỉ trang', qr === await dQR(link1, 3)
+            && qr !== await dQR('https://a.example.vn/phieuluong?the=HR-EMP-00003', 3));
+        kiem('… thẻ hướng dẫn quét là vào + dặn giữ kỹ mã', theTxt.includes('quét mã → vào thẳng phiếu lương') && theTxt.includes('Mã QR là chìa khoá riêng'));
+        kiem('… chữ in trên thẻ vẫn là địa chỉ ngắn để gõ tay (không in mã)', theTxt.includes('a.example.vn/phieuluong') && !theTxt.includes(ma1));
         if (SHOT) await the.screenshot({ path: join(SHOT, 'the-dang-nhap.png') });
         await the.close();
+        await p.click('.ns-modal-content [data-ns-close]');
+
+        // Công nhân bấm link (điện thoại của họ, chưa đăng nhập)
+        const vao = (ma) => `${GOCURL}/vaoluong?k=${encodeURIComponent(ma)}`;
+        // Trang /phieuluong dựng NS_CONTEXT từ PHIÊN ĐĂNG NHẬP ở server → "tài khoản + hồ sơ" của trang là phiên thật
+        const phienCua = async (pg) => {
+            await pg.waitForFunction(() => window.NS_CONTEXT && window.NS_CONTEXT.user);
+            return pg.evaluate(() => `${window.NS_CONTEXT.user} ${window.NS_CONTEXT.employee}`);
+        };
+        {
+            const cn = await moTrang(null);
+            await cn.p.goto(vao(ma1), { waitUntil: 'domcontentloaded' });
+            await cn.p.waitForURL(/\/phieuluong$/);
+            kiem('công nhân bấm link → vào thẳng /phieuluong của CHÍNH mình (không gõ gì)', await phienCua(cn.p) === '0901234567@ns.local HR-EMP-00003');
+            const g = (await goi()).filter((x) => x.method === 'ns.api.dang_nhap.vao');
+            kiem('… đăng nhập bằng POST từ máy công nhân (mã trong thân request, không trên GET)', g.length === 1 && g[0].user === 'Guest' && g[0].args.k === ma1);
+            await cn.p.goBack({ waitUntil: 'domcontentloaded' }).catch(() => null);
+            kiem('… trang có mã bị THAY bằng trang phiếu lương (Back không quay lại link có mã)', !cn.p.url().includes('vaoluong'), cn.p.url());
+            await cn.ctx.close();
+        }
+        {
+            // Zalo / Messenger tự mở link để dựng ô xem trước: không chạy JS → KHÔNG được đăng nhập
+            const ctxBot = await browser.newContext({ javaScriptEnabled: false });
+            const bot = await ctxBot.newPage();
+            const truoc = (await goi()).length;
+            await bot.goto(vao(ma1), { waitUntil: 'domcontentloaded' });
+            const tieuDe = await bot.title();
+            kiem('máy xem trước link (không JS): không đăng nhập, không gọi API, tiêu đề chung chung', (await goi()).length === truoc
+                && !(await ctxBot.cookies()).some((c) => c.name === 'sid' && c.value) && tieuDe === 'Xem phiếu lương'
+                && !(await bot.content()).includes('Cường'), tieuDe);
+            await ctxBot.close();
+        }
+        {
+            // Phòng nhân sự bấm thử link trên máy mình (đang đăng nhập ql@x): phải HỎI, không đổi tài khoản ngay
+            const hr = await moTrang('ql@x');
+            await hr.p.goto(vao(ma1), { waitUntil: 'domcontentloaded' });
+            await hr.p.waitForSelector('#vl-doi:not([hidden])');
+            const hoi = gon(await hr.p.textContent('#vl-doi'));
+            kiem('máy đang đăng nhập tài khoản KHÁC: hỏi trước, nói rõ hai tên; chưa đổi phiên', hoi.includes('Chị Quản Lý')
+                && hoi.includes('Lê Văn Cường') && (await hr.ctx.cookies()).find((c) => c.name === 'sid').value === 'ql@x', hoi);
+            const g = (await goi()).filter((x) => x.method === 'ns.api.dang_nhap.vao' && x.user === 'ql@x');
+            kiem('… POST kèm CSRF của phiên đang mở (Frappe chặn POST thiếu CSRF)', g.length === 1 && g[0].csrf === 'csrf-test');
+            await chup(hr.p, 'vaoluong-hoi-doi');
+            await hr.p.click('#vl-dong-y');
+            await hr.p.waitForURL(/\/phieuluong$/);
+            kiem('… đồng ý → đăng xuất tài khoản cũ trên máy này, vào phiếu của chủ link', await phienCua(hr.p) === '0901234567@ns.local HR-EMP-00003'
+                && (await hr.ctx.cookies()).find((c) => c.name === 'sid').value === '0901234567@ns.local');
+            await hr.p.goto(vao('sai-ma-123'), { waitUntil: 'domcontentloaded' });
+            await hr.p.waitForSelector('#vl-loi:not([hidden])');
+            kiem('link sai / cũ → báo "không còn dùng được" + lối đăng nhập bằng mật khẩu (không có "Thử lại" vô ích)', gon(await hr.p.textContent('#vl-loi')).includes('không còn dùng được')
+                && await hr.p.isVisible('#vl-loi a[href="/login?redirect-to=%2Fphieuluong"]') && !(await hr.p.isVisible('#vl-thu-lai')));
+            await chup(hr.p, 'vaoluong-loi');
+            await hr.ctx.close();
+        }
+        // HR: 🔗 Link đăng nhập ở dòng → đúng link cũ; 🔄 Đổi link → link cũ chết
+        await p.waitForSelector('[data-tk-link="HR-EMP-00003"]');
+        await p.click('[data-tk-link="HR-EMP-00003"]');
+        await p.waitForSelector('.ns-modal-title:has-text("Link đăng nhập — Lê Văn Cường")');
+        kiem('🔗 Link đăng nhập ở dòng: đúng link đã gửi (chép lại được, thẻ đã in vẫn dùng)', (await p.inputValue('.ns-modal-content .ns-tk-link-o')) === link1
+            && gon(await p.textContent('.ns-modal-content')).includes('Đã dùng 2 lần'));
+        await p.click('#tk-doi-link');
+        await p.click('.ns-modal-content [data-ok]');
+        await p.waitForSelector('.ns-modal-title:has-text("Link đăng nhập — Lê Văn Cường")');
+        await p.waitForFunction((cu) => document.querySelector('.ns-modal-content .ns-tk-link-o')?.value !== cu, link1);
+        const link2 = await p.inputValue('.ns-modal-content .ns-tk-link-o');
+        {
+            const cn = await moTrang(null);
+            await cn.p.goto(vao(ma1), { waitUntil: 'domcontentloaded' });
+            await cn.p.waitForSelector('#vl-loi:not([hidden])');
+            kiem('🔄 Đổi link → link CŨ hết vào ngay', link2 !== link1 && gon(await cn.p.textContent('#vl-loi')).includes('không còn dùng được'));
+            await cn.p.goto(vao(link2.split('?k=')[1]), { waitUntil: 'domcontentloaded' });
+            await cn.p.waitForURL(/\/phieuluong$/);
+            kiem('… link MỚI vào được', await phienCua(cn.p) === '0901234567@ns.local HR-EMP-00003');
+            await cn.ctx.close();
+        }
         await p.click('.ns-modal-content [data-ns-close]');
         await p.waitForSelector('[data-emp="HR-EMP-00003"] .ns-badge-success');
         kiem('danh sách tải lại: Cường đã có tài khoản', gon(await p.textContent('[data-emp="HR-EMP-00003"]')).includes('Đang dùng'));
@@ -365,6 +538,17 @@ try {
         });
         kiem('cuộn giữa bảng trong modal: đầu cột dính SÁT mép khung (không lộ dòng qua khe lề)', dinhM.bang < -150 && Math.abs(dinhM.th) <= 1, JSON.stringify(dinhM));
         kiem('modal có nút mở Desk để sửa / duyệt', !!(await p.$('.ns-modal-content a[href="/app/sx-phieu-luong/PL-2026-11-HR-EMP-00001"]')));
+        await p.evaluate(() => { document.querySelector('.ns-modal-content').scrollTop = 0; });
+        await p.click('.ns-modal-content [data-pl-den="2026-11-02"]');
+        await choCuonXong(p, '.ns-modal-content');
+        const toiM = await p.evaluate(() => {
+            const c = document.querySelector('.ns-modal-content');
+            const r = c.querySelector('[data-pl-ngay="2026-11-02"]').getBoundingClientRect();
+            const th = c.querySelector('.ns-pl-ngay thead th').getBoundingClientRect();
+            return { dong: Math.round(r.top), th: Math.round(th.bottom), day: Math.round(c.getBoundingClientRect().bottom), cuon: c.scrollTop };
+        });
+        kiem('modal: bấm ngày trên lịch → khung modal cuộn tới dòng 02/11, ngay dưới đầu cột dính', toiM.cuon > 0
+            && toiM.dong >= toiM.th - 1 && toiM.dong <= toiM.th + 24 && toiM.dong < toiM.day, JSON.stringify(toiM));
         await chup(p, 'hr-modal-phieu');
         await p.click('.ns-modal-content [data-ns-close]');
 

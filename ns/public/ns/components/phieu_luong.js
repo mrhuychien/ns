@@ -1,15 +1,26 @@
 // Phiếu lương — dựng HTML từ view model của ns.api.phieu_luong. Port thẻ Phiếu lương của app sx (D110) + từng
-// ngày (D234): đúng thứ tự phiếu giấy — các khoản → tổng thu nhập → trừ → thực nhận; sản phẩm trong tháng gộp theo
-// mã; TỪNG NGÀY làm những gì (số lượng, đơn giá, thành tiền, cộng ngày); lỗi phạt.
+// ngày (D234), thêm LỊCH từng ngày và mục KHẤU TRỪ (yêu cầu 30/11/2026). Thứ tự như phiếu giấy:
+//   Thu nhập (các khoản → Tổng thu nhập) → Lịch từng ngày (bấm một ngày → cuộn tới đúng ngày đó ở bảng Từng ngày)
+//   → Khấu trừ (bảo hiểm xã hội, các khoản phạt kèm từng lỗi, tổng khấu trừ) → Thực nhận
+//   → Sản phẩm trong tháng → Từng ngày → Ghi chú.
 //
 // Dùng chung ba chỗ: tab Công & lương của hồ sơ, bảng lương tháng (nút Xem), trang công nhân /phieuluong.
 // Mọi số lấy NGUYÊN từ server — component không tự nhân / cộng lại tiền (hai nơi tính là hai con số).
-// Chỉ HTML thuần (không gắn sự kiện, không nút Desk): nút In / Mở ERPNext do màn của phòng nhân sự tự thêm.
+// Trả HTML thuần; sự kiện DUY NHẤT là bấm lịch / "↑ Lịch": một listener ủy quyền trên document (gắn một lần khi nạp
+// module), tìm đích TRONG CÙNG phiếu (.ns-pl) — không dùng id toàn trang, hai phiếu cùng màn không cuộn nhầm nhau.
 import { escapeHtml as esc, formatNumber } from '../lib/format.js';
 
 const so = (n) => formatNumber(Math.round(n || 0));
 const dong = (n) => `${so(n)} đ`;
+const tru = (n) => `− ${dong(n)}`;
 const ngayThang = (iso) => (iso ? `${String(iso).slice(8, 10)}/${String(iso).slice(5, 7)}` : '');
+// Ô lịch hẹp (≈ 40px ở màn 360px): tiền viết gọn — 312.500 → "312,5k", 15.437.500 → "15,4tr". Số đủ ở bảng Từng ngày.
+const gon = (n) => {
+    const a = Math.abs(n || 0);
+    if (a >= 1e6) return `${formatNumber(Math.round(n / 1e5) / 10, 1)}tr`;
+    if (a >= 1e3) return `${formatNumber(Math.round(n / 100) / 10, 1)}k`;
+    return formatNumber(n);
+};
 
 /** Nhãn trạng thái. Trang công nhân gọi phiếu nháp là "Tạm tính" — số còn đổi được. */
 export function nhanTrangThai(p, { congNhan = false } = {}) {
@@ -23,18 +34,110 @@ function hang(trai, phai, { phu = '', lop = '' } = {}) {
         <div class="ns-pl-row-so">${phai}</div></div>`;
 }
 
+// ─────────────────────────────────────────────────────────────────── lịch ──
+
+const NGAY_MS = 86400000;
+const THU_NGAN = ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'];
+const msCua = (iso) => {
+    const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+    return m ? Date.UTC(+m[1], +m[2] - 1, +m[3]) : null;
+};
+const isoCua = (ms) => new Date(ms).toISOString().slice(0, 10);
+const thuCua = (ms) => (new Date(ms).getUTCDay() + 6) % 7; // 0 = Thứ 2 … 6 = Chủ nhật
+
+/** Một ô ngày. Công khoán: THU NHẬP NGÀY của phiếu (thu_nhap_ngay = lương SP × hệ số + tiền ăn, nguyên số). Công nhật:
+ * CÔNG + giờ làm thêm — phiếu công nhật không lưu tiền từng ngày (tính cả tháng ở Lương ngày công / Lương làm thêm),
+ * không tự nhân ra ở đây. Ngày có dòng ở bảng Từng ngày → ô là NÚT, bấm thì cuộn tới dòng đó. */
+function oNgay(p, ms, x) {
+    const d = new Date(ms);
+    const iso = isoCua(ms);
+    const nhan = d.getUTCMonth() + 1 === p.thang ? String(d.getUTCDate()) : `${d.getUTCDate()}/${d.getUTCMonth() + 1}`;
+    const cn = thuCua(ms) === 6 ? ' ns-pl-lich-cn' : '';
+    let giua = '';
+    let lop = '';
+    let moTa = '';
+    if (x && p.loai === 'khoan') {
+        const thieuGia = (x.sp || []).some((r) => !r.theo_gio && !r.don_gia);
+        giua = `<span class="ns-pl-lich-tien">${thieuGia && !x.thu_nhap ? '⚠' : esc(gon(x.thu_nhap))}</span>`;
+        lop = thieuGia ? ' ns-pl-lich-canh' : '';
+        moTa = `${dong(x.thu_nhap)}${thieuGia ? ', có sản phẩm chưa có giá' : ''}`;
+    } else if (x && (x.cong || x.them_gio)) {
+        giua = `${x.cong ? `<span class="ns-pl-lich-tien">${formatNumber(x.cong, 2)}</span>` : ''}${
+            x.them_gio ? `<span class="ns-pl-lich-gio">+${formatNumber(x.them_gio, 1)}h</span>` : ''}`;
+        moTa = [x.cong ? `${formatNumber(x.cong, 2)} công` : '', x.them_gio ? `${formatNumber(x.them_gio, 2)} giờ làm thêm` : '']
+            .filter(Boolean).join(', ');
+    }
+    if (!giua) return `<div class="ns-pl-lich-o${cn}"><span class="ns-pl-lich-so">${esc(nhan)}</span></div>`;
+    return `<button type="button" class="ns-pl-lich-o ns-pl-lich-co${cn}${lop}" data-pl-den="${iso}"
+        aria-label="${esc(`Ngày ${ngayThang(iso)}: ${moTa} — xem chi tiết`)}"><span class="ns-pl-lich-so">${esc(nhan)}</span>${giua}</button>`;
+}
+
+/** Lịch tháng của một phiếu (T2 → CN). Rỗng khi phiếu không có ngày nào. */
+export function lichHtml(p) {
+    const khoan = p.loai === 'khoan';
+    const theoNgay = new Map();
+    (p.ngay || []).forEach((x) => {
+        const ms = msCua(x.ngay);
+        if (ms !== null) theoNgay.set(ms, x);
+    });
+    if (!theoNgay.size || !p.thang || !p.nam) return '';
+    let tu = Date.UTC(p.nam, p.thang - 1, 1);
+    let den = Date.UTC(p.nam, p.thang, 0);
+    // Ngày lệch tháng (kỳ lương vắt tháng) vẫn có ô — nới tối đa 40 ngày: một ngày gõ nhầm năm không kéo lịch dài ra
+    // hàng trăm ô (ngày đó vẫn có ở bảng Từng ngày).
+    for (const ms of theoNgay.keys()) {
+        if (ms < tu && tu - ms <= 40 * NGAY_MS) tu = ms;
+        if (ms > den && ms - den <= 40 * NGAY_MS) den = ms;
+    }
+    const o = THU_NGAN.map((t, i) => `<div class="ns-pl-lich-thu${i === 6 ? ' ns-pl-lich-cn' : ''}">${t}</div>`);
+    for (let i = thuCua(tu); i > 0; i--) o.push('<div class="ns-pl-lich-o ns-pl-lich-trong" aria-hidden="true"></div>');
+    for (let ms = tu; ms <= den; ms += NGAY_MS) o.push(oNgay(p, ms, theoNgay.get(ms)));
+    return `<div class="ns-pl-muc">${khoan ? 'Lịch thu nhập từng ngày' : 'Lịch công từng ngày'}</div>
+        <div class="ns-pl-lich" role="group" aria-label="${khoan ? 'Thu nhập từng ngày' : 'Công từng ngày'} tháng ${esc(p.thang)}/${esc(p.nam)}">${o.join('')}</div>
+        <div class="ns-pl-lich-chu">${khoan ? 'Số trong ô: k = nghìn đồng, tr = triệu đồng (312,5k = 312.500 đ).'
+        : 'Số trong ô là công · giờ làm thêm. Tiền công nhật tính cả tháng (Lương ngày công, Lương làm thêm ở trên).'} Bấm một ngày để xem chi tiết ngày đó.</div>`;
+}
+
+/** Bấm ô lịch → cuộn tới ngày đó (nháy sáng); bấm "↑ Lịch" ở đầu một ngày → cuộn về lịch. */
+function bamLich(e) {
+    const b = e.target instanceof Element ? e.target.closest('[data-pl-den]') : null;
+    const phieu = b && b.closest('.ns-pl');
+    if (!phieu) return;
+    const den = b.dataset.plDen;
+    const dich = den === 'lich' ? phieu.querySelector('.ns-pl-lich')
+        : [...phieu.querySelectorAll('[data-pl-ngay]')].find((el) => el.dataset.plNgay === den);
+    if (!dich) return;
+    e.preventDefault();
+    const it = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    dich.scrollIntoView({ behavior: it ? 'auto' : 'smooth', block: 'start' });
+    if (den === 'lich') return;
+    const sang = dich.closest('.ns-pl-ngay-nhom') || dich;
+    sang.classList.remove('ns-pl-sang');
+    void sang.offsetWidth; // bấm lại đúng ngày đó: chạy lại hiệu ứng
+    sang.classList.add('ns-pl-sang');
+    clearTimeout(sang.nsPlHen);
+    sang.nsPlHen = setTimeout(() => sang.classList.remove('ns-pl-sang'), 2200);
+}
+if (typeof document !== 'undefined' && !document.nsPlLich) {
+    document.nsPlLich = true;
+    document.addEventListener('click', bamLich);
+}
+
+// ────────────────────────────────────────────────────────────── từng ngày ──
+
 /** Một ngày công khoán (D234): đầu ngày (ngày · thứ · chấm ăn), mỗi sản phẩm một dòng (làm theo giờ: số giờ × đơn
  * giá / giờ), rồi CỘNG NGÀY = thu nhập ngày của phiếu. Có hệ số (Chủ nhật / 1-1) hay tiền ăn thì ghi phép tính:
- * lương SP × hệ số + tiền ăn. */
-export function veNgayKhoan(x) {
+ * lương SP × hệ số + tiền ăn. `coLich`: có lịch phía trên → đầu ngày có nút "↑ Lịch". */
+export function veNgayKhoan(x, coLich = false) {
     const an = [x.an_ca ? 'ăn ca' : '', x.an_dem ? 'ăn đêm' : ''].filter(Boolean).join(' · ');
     const phepTinh = x.he_so > 1 || x.tien_an ? [
         x.luong_sp ? `lương SP ${so(x.luong_sp)}${x.he_so > 1 ? ` × ${formatNumber(x.he_so, 2)}` : ''}` : '',
         x.tien_an ? `tiền ăn ${so(x.tien_an)}` : '',
     ].filter(Boolean).join(' + ') : '';
-    return `<tbody>
-        <tr class="ns-pl-ngay-dau"><td colspan="4"><b>${esc(ngayThang(x.ngay))}${x.thu ? ` · ${esc(x.thu)}` : ''}</b>${
-    an ? ` <span class="ns-pl-phu">· ${esc(an)}</span>` : ''}</td></tr>
+    return `<tbody class="ns-pl-ngay-nhom">
+        <tr class="ns-pl-ngay-dau"${x.ngay ? ` data-pl-ngay="${esc(x.ngay)}"` : ''}><td colspan="4">${
+    coLich === true ? '<button type="button" class="ns-pl-ve-lich" data-pl-den="lich" aria-label="Về lịch">↑ Lịch</button>' : ''}<b>${
+    esc(ngayThang(x.ngay))}${x.thu ? ` · ${esc(x.thu)}` : ''}</b>${an ? ` <span class="ns-pl-phu">· ${esc(an)}</span>` : ''}</td></tr>
         ${(x.sp || []).map((r) => `<tr>
             <td>${esc(r.ten || '')}${r.cach_lam ? ` <span class="ns-pl-phu">· ${esc(r.cach_lam)}</span>` : ''}</td>
             <td>${r.theo_gio ? `${formatNumber(r.so_luong, 2)}&nbsp;giờ` : formatNumber(r.so_luong)}</td>
@@ -48,11 +151,35 @@ export function veNgayKhoan(x) {
 /** Bảng chấm công một tháng công nhật: ngày · công · thêm giờ (số gốc của bảng chấm công; tiền tính ở phiếu). */
 function bangChamCong(ngay) {
     return `<table class="ns-pl-ngay ns-pl-cc"><thead><tr><th>Ngày</th><th>Công</th><th>Thêm giờ</th></tr></thead><tbody>
-        ${ngay.map((x) => `<tr class="${x.thu === 'Chủ nhật' ? 'ns-pl-cn' : ''}${!x.cong && !x.them_gio ? ' ns-pl-trong' : ''}">
+        ${ngay.map((x) => `<tr class="${x.thu === 'Chủ nhật' ? 'ns-pl-cn' : ''}${!x.cong && !x.them_gio ? ' ns-pl-trong' : ''}"${
+    x.ngay ? ` data-pl-ngay="${esc(x.ngay)}"` : ''}>
             <td><b>${esc(ngayThang(x.ngay))}</b>${x.thu ? ` <span class="ns-pl-phu">· ${esc(x.thu)}</span>` : ''}</td>
             <td>${x.cong ? formatNumber(x.cong, 2) : '–'}</td>
             <td>${x.them_gio ? `${formatNumber(x.them_gio, 2)}&nbsp;giờ` : '–'}</td></tr>`).join('')}
     </tbody></table>`;
+}
+
+// ─────────────────────────────────────────────────────────────── khấu trừ ──
+
+// Server chưa restart sau cập nhật (còn bản cũ) chỉ trả p.tru — đọc lại từ đó, mục Khấu trừ không ghi nhầm 0 đồng.
+const tuTru = (p, re) => ((p.tru || []).find((x) => re.test(x.ten)) || {}).tien || 0;
+
+/** Mục Khấu trừ — LUÔN có (kể cả 0 đồng): bảo hiểm xã hội, các khoản phạt (từng lỗi ngay bên dưới), tổng khấu trừ. */
+function khauTruHtml(p) {
+    const bh = p.bao_hiem !== undefined ? p.bao_hiem : tuTru(p, /bảo hiểm/i);
+    const tp = p.tien_phat !== undefined ? p.tien_phat : tuTru(p, /phạt/i);
+    const khac = p.khau_tru_khac || 0;
+    const phat = p.phat || [];
+    return [
+        hang('Bảo hiểm xã hội', esc(bh ? tru(bh) : dong(0)), { lop: bh ? 'ns-pl-row-tru' : 'ns-pl-row-0', phu: bh ? '' : 'Tháng này không trừ' }),
+        hang('Các khoản phạt', esc(tp ? tru(tp) : dong(0)), { lop: tp ? 'ns-pl-row-tru' : 'ns-pl-row-0', phu: phat.length ? '' : 'Không có lỗi phạt' }),
+        ...phat.map((x) => hang(esc(x.ly_do || 'Lỗi phạt'), esc(tru(x.tien)), {
+            lop: 'ns-pl-row-con',
+            phu: x.so_luong ? `${formatNumber(x.so_luong, 2)} × ${formatNumber(x.gia_tien)} đ` : '',
+        })),
+        khac ? hang('Khấu trừ khác', esc(khac > 0 ? tru(khac) : `+ ${dong(-khac)}`), { lop: 'ns-pl-row-tru', phu: 'Phần chênh giữa tổng khấu trừ trên phiếu và các khoản trên' }) : '',
+        hang('Tổng khấu trừ', esc(p.tong_khau_tru ? tru(p.tong_khau_tru) : dong(0)), { lop: `ns-pl-row-tong${p.tong_khau_tru ? ' ns-pl-row-tru' : ''}` }),
+    ].join('');
 }
 
 /**
@@ -73,12 +200,17 @@ export function phieuLuongHtml(p, { congNhan = false, hienTen = false, xemThay =
         !khoan && p.luong_co_ban ? `<div><span class="ns-pl-nhan">Lương cơ bản</span><b>${esc(dong(p.luong_co_ban))}</b></div>` : '',
     ].join('');
 
-    const cacKhoan = [
+    const thuNhap = [
         ...(p.cong || []).map((x) => hang(esc(x.ten), esc(dong(x.tien)))),
         hang('Tổng thu nhập', esc(dong(p.tong_tien)), { lop: 'ns-pl-row-tong' }),
-        ...(p.tru || []).map((x) => hang(esc(x.ten), `− ${esc(dong(x.tien))}`, { lop: 'ns-pl-row-tru' })),
-        ...((p.tru || []).length ? [hang('Thực nhận', esc(dong(p.thuc_nhan)), { lop: 'ns-pl-row-tong ns-pl-row-thuc' })] : []),
-        ...(!khoan && p.chuyen_khoan ? [hang('Trong đó chuyển khoản', esc(dong(p.chuyen_khoan)), { lop: 'ns-pl-row-phu' })] : []),
+    ].join('');
+    // Phòng nhân sự: phiếu NHÁP chưa trừ bảo hiểm mà hồ sơ có mức trừ → nhắc trước khi duyệt (công nhân không thấy)
+    const bh = p.bao_hiem !== undefined ? p.bao_hiem : tuTru(p, /bảo hiểm/i);
+    const nhacBh = !congNhan && p.docstatus === 0 && !bh && p.bhxh_ho_so > 0
+        ? `<div class="ns-risk-bar ns-warn-bar ns-pl-bao"><span>Hồ sơ ghi trừ bảo hiểm <b>${esc(dong(p.bhxh_ho_so))}</b>/tháng nhưng phiếu này chưa trừ (ô Bảo hiểm = 0) — kiểm lại trước khi duyệt.</span></div>` : '';
+    const thucNhan = [
+        hang('Thực nhận', esc(dong(p.thuc_nhan)), { lop: 'ns-pl-row-tong ns-pl-row-thuc', phu: 'Tổng thu nhập − tổng khấu trừ' }),
+        !khoan && p.chuyen_khoan ? hang('Trong đó chuyển khoản', esc(dong(p.chuyen_khoan)), { lop: 'ns-pl-row-phu' }) : '',
     ].join('');
 
     // D225: dòng "Làm theo giờ" — số lượng là số GIỜ
@@ -89,16 +221,12 @@ export function phieuLuongHtml(p, { congNhan = false, hienTen = false, xemThay =
             x.don_gia ? `${formatNumber(x.don_gia)} đ` : '<span class="ns-pl-canh">⚠ chưa có giá</span>'}` },
     )).join('');
 
-    const phat = (p.phat || []).map((x) => hang(esc(x.ly_do || '—'), `− ${esc(dong(x.tien))}`, {
-        lop: 'ns-pl-row-tru',
-        phu: x.so_luong ? `${formatNumber(x.so_luong, 2)} × ${formatNumber(x.gia_tien)} đ` : '',
-    })).join('');
-
     const ngay = p.ngay || [];
+    const lich = lichHtml(p);
     const tungNgay = !ngay.length ? '' : khoan
         ? `<div class="ns-pl-muc">Từng ngày (đồng)</div>
            <table class="ns-pl-ngay"><thead><tr><th>Sản phẩm</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th></tr></thead>
-           ${ngay.map(veNgayKhoan).join('')}</table>`
+           ${ngay.map((x) => veNgayKhoan(x, !!lich)).join('')}</table>`
         : `<div class="ns-pl-muc">Chấm công từng ngày</div>${bangChamCong(ngay)}`;
 
     return `<section class="ns-pl" data-pl="${esc(p.name)}">
@@ -112,10 +240,12 @@ export function phieuLuongHtml(p, { congNhan = false, hienTen = false, xemThay =
     xemThay && p.cong_nhan_thay === false ? ' Công nhân <b>chưa thấy</b> phiếu này — chỉ hiện với công nhân sau khi duyệt.' : ''}</span></div>` : ''}
         ${p.chua_gia ? `<div class="ns-risk-bar ns-warn-bar ns-pl-bao"><span>⚠ ${p.chua_gia} dòng sản phẩm chưa có đơn giá (đang tính 0 đồng)${congNhan ? ' — phòng lương đang cập nhật.' : ' — chưa duyệt được.'}</span></div>` : ''}
         <div class="ns-pl-tong">${tong}</div>
-        <div class="ns-pl-muc">Các khoản</div><div class="ns-pl-list">${cacKhoan}</div>
+        <div class="ns-pl-muc">Thu nhập</div><div class="ns-pl-list">${thuNhap}</div>
+        ${lich}
+        <div class="ns-pl-muc">Khấu trừ</div>${nhacBh}<div class="ns-pl-list ns-pl-list-tru">${khauTruHtml(p)}</div>
+        <div class="ns-pl-list ns-pl-list-thuc">${thucNhan}</div>
         ${sanPham ? `<div class="ns-pl-muc">Sản phẩm trong tháng</div><div class="ns-pl-list">${sanPham}</div>` : ''}
         ${tungNgay}
-        ${phat ? `<div class="ns-pl-muc">Lỗi phạt</div><div class="ns-pl-list">${phat}</div>` : ''}
         ${p.ghi_chu ? `<div class="ns-pl-muc">Ghi chú</div><div class="ns-pl-ghichu">${esc(p.ghi_chu)}</div>` : ''}
     </section>`;
 }

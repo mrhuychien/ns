@@ -1,9 +1,11 @@
 // In THẺ ĐĂNG NHẬP XEM LƯƠNG cho công nhân — dựng HTML ngay trên máy rồi mở tab in (cách của app sx, D63/D81).
 //
-// Một thẻ: tên + mã NV, QR mở trang /phieuluong?the=<mã NV> (trang biết thẻ của ai khi máy đang đăng nhập tài khoản
-// khác), địa chỉ ngắn in thành chữ để gõ tay, số điện thoại (tên đăng nhập) và mật khẩu.
-// QR CHỈ chứa địa chỉ trang + mã NV chủ thẻ (không chứa mật khẩu / mã đăng nhập): rơi thẻ ra ngoài thì người nhặt vẫn phải có mật
-// khẩu — nhưng mật khẩu in ngay bên dưới, nên vẫn giữ thẻ như giữ chìa khoá; mất thẻ → HR bấm "Cấp lại".
+// Một thẻ: tên + mã NV, QR, địa chỉ ngắn in thành chữ để gõ tay, số điện thoại (tên đăng nhập) và mật khẩu.
+// QR (e.url_qr):
+//   · tài khoản riêng của app → LINK ĐĂNG NHẬP MỘT CHẠM /vaoluong?k=… (ns.api.dang_nhap): quét là vào thẳng phiếu
+//     lương, không gõ gì. QR là chìa khoá — thẻ ghi rõ giữ kỹ; mất thẻ → HR bấm "Cấp lại" (đổi mật khẩu + link).
+//   · tài khoản dùng chung (không có link) → /phieuluong?the=<mã NV> (trang biết thẻ của ai khi máy đang đăng nhập
+//     tài khoản khác), đăng nhập bằng số điện thoại + mật khẩu.
 // QR vẽ bằng vendor/qrcode.js (MIT) ra SVG: in nét, không cần bật "đồ hoạ nền" (sx D186).
 import qrcode from '../vendor/qrcode.js';
 
@@ -43,8 +45,10 @@ export function htmlTheDangNhap(ds) {
         <div class="nhan">Mật khẩu</div>
         <div class="gt mk">${e.mat_khau ? esc(e.mat_khau) : '<span class="cu">(mật khẩu đang dùng)</span>'}</div>
       </div>
-      <ol class="hd"><li>Quét mã bằng camera điện thoại</li><li>Nhập số điện thoại và mật khẩu ở trên</li><li>Chọn tháng để xem</li></ol>
-      <div class="chan">Giữ tờ này như giữ chìa khoá. Đổi mật khẩu: bấm 👤 trên trang phiếu lương.</div>
+      ${e.link ? `<ol class="hd"><li>Mở camera điện thoại, quét mã → vào thẳng phiếu lương (không cần gõ)</li><li>Không quét được: vào địa chỉ trên, nhập số điện thoại + mật khẩu</li></ol>
+      <div class="chan">Mã QR là chìa khoá riêng — ai quét cũng xem được lương của bạn. Giữ kỹ; mất thẻ báo phòng nhân sự đổi mã.</div>`
+        : `<ol class="hd"><li>Quét mã bằng camera điện thoại</li><li>Nhập số điện thoại và mật khẩu ở trên</li><li>Chọn tháng để xem</li></ol>
+      <div class="chan">Giữ tờ này như giữ chìa khoá. Đổi mật khẩu: bấm 👤 trên trang phiếu lương.</div>`}
     </div>`).join('');
     return `<!doctype html><html lang="vi"><head><meta charset="utf-8"><title>Thẻ đăng nhập xem lương</title><style>
  body { font-family: Arial, sans-serif; margin: 8mm; }
@@ -64,8 +68,9 @@ export function htmlTheDangNhap(ds) {
  .hd { text-align: left; font-size: 8pt; color: #333; margin: 1.5mm 0 0; padding-left: 4.5mm; }
  .chan { margin-top: 2mm; font-size: 7.5pt; color: #888; }
 </style></head><body>
-<div class="huongdan">${ds.length} thẻ. Cắt rời từng thẻ, đưa TẬN TAY người lao động — trên thẻ có mật khẩu, đừng để lại trên
- bàn. In ở 100% (không "fit to page"), quét thử MỘT thẻ trước khi phát.</div>
+<div class="huongdan">${ds.length} thẻ. Cắt rời từng thẻ, đưa TẬN TAY người lao động — trên thẻ có mật khẩu${
+    ds.some((e) => e.link) ? ' và mã QR quét là vào' : ''}, đừng để lại trên bàn. In ở 100% (không "fit to page"), quét thử MỘT thẻ
+ trước khi phát.</div>
 <div class="luoi">${the}</div>
 </body></html>`;
 }

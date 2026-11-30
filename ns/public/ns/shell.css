@@ -12,6 +12,9 @@
     --ns-accent-glow: rgba(14,165,233,.15);
 }
 .ns-app, .ns-app * { box-sizing: border-box; }
+/* Thuộc tính hidden phải thắng display của class (.ns-btn inline-flex, .ns-field flex…) — không có dòng này nút / ô
+   đặt hidden vẫn hiện (nút "Danh sách chuyển khoản" ở tab khoán, ô theo điều kiện ở hồ sơ, nút Gửi qua Zalo trên máy tính). */
+.ns-app [hidden] { display: none !important; }
 .ns-app { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: var(--ns-text); background: var(--ns-accent-bg);
     min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; padding-top: var(--ns-header-h); padding-bottom: var(--ns-bottom-h); font-size: .9rem; }
 .ns-app::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
@@ -283,6 +286,44 @@ body > .web-footer, body > footer, .navbar.navbar-light, .page-footer { display:
 .ns-pl-khung + .ns-pl-khung { margin-top: 1.25rem; padding-top: 1rem; border-top: 2px dashed var(--ns-border); }
 .ns-pl-nut { justify-content: flex-end; margin-bottom: .4rem; }
 
+/* Thu nhập → lịch từng ngày → khấu trừ → thực nhận (30/11/2026) */
+.ns-pl-row-0 .ns-pl-row-so { color: var(--ns-text-3); font-weight: 500; }
+.ns-pl-row-con { padding: .3rem 0 .3rem .85rem; font-size: .82rem; border-bottom-style: dashed; }
+.ns-pl-row-con .ns-pl-row-so { color: #b91c1c; font-weight: 500; }
+.ns-pl-list-thuc { margin-top: .55rem; background: #ecfdf5; border-radius: var(--ns-radius-sm); padding: 0 .7rem; }
+.ns-pl-list-thuc .ns-pl-row { border-bottom-color: #a7f3d0; }
+.ns-pl-list-thuc .ns-pl-row-thuc .ns-pl-row-so { font-size: 1.05rem; }
+
+/* Lịch: 7 cột T2 → CN; ô có số là NÚT → cuộn tới ngày đó ở bảng Từng ngày. Ô ≈ 44×46px ở màn 360px (vừa ngón cái). */
+.ns-pl-lich { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; margin-top: .35rem;
+    scroll-margin-top: calc(var(--ns-header-h) + .75rem); }
+.ns-pl-lich-thu { font-size: .62rem; font-weight: 700; color: var(--ns-text-3); text-align: center; padding: .1rem 0; letter-spacing: .3px; }
+.ns-pl-lich-o { min-height: 46px; min-width: 0; border-radius: 8px; background: var(--ns-surface-2); border: 1px solid transparent; margin: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; padding: 3px 1px;
+    color: var(--ns-text-3); font: inherit; line-height: 1.15; }
+.ns-pl-lich-trong { background: transparent; }
+button.ns-pl-lich-o { cursor: pointer; background: #ecfdf5; border-color: #a7f3d0; color: var(--ns-text); -webkit-tap-highlight-color: transparent; }
+button.ns-pl-lich-o:hover { border-color: #34d399; }
+button.ns-pl-lich-o:active { transform: scale(.95); }
+button.ns-pl-lich-o:focus-visible { outline: 2px solid var(--ns-primary); outline-offset: 1px; }
+.ns-pl-lich-so { font-size: .7rem; font-weight: 600; }
+.ns-pl-lich-tien { font-size: .7rem; font-weight: 800; color: #047857; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ns-pl-lich-gio { font-size: .62rem; font-weight: 700; color: #6d28d9; white-space: nowrap; }
+.ns-pl-lich-cn .ns-pl-lich-so, .ns-pl-lich-thu.ns-pl-lich-cn { color: #dc2626; }
+button.ns-pl-lich-o.ns-pl-lich-canh { background: #fffbeb; border-color: #fcd34d; }
+.ns-pl-lich-canh .ns-pl-lich-tien { color: #b45309; }
+.ns-pl-lich-chu { font-size: .72rem; color: var(--ns-text-3); margin-top: .3rem; }
+@media (min-width: 600px) { .ns-pl-lich-o { min-height: 52px; } .ns-pl-lich-tien { font-size: .78rem; } .ns-pl-lich-so { font-size: .74rem; } }
+/* Đích cuộn tới: chừa chỗ cho đầu trang cố định + hàng tiêu đề bảng đang dính; tới nơi thì nháy vàng */
+.ns-pl [data-pl-ngay] { scroll-margin-top: calc(var(--ns-header-h) + 3rem); }
+.ns-modal-content .ns-pl [data-pl-ngay] { scroll-margin-top: 2.6rem; }
+.ns-modal-content .ns-pl-lich { scroll-margin-top: .5rem; }
+@keyframes ns-pl-sang { 0%, 35% { background-color: #fef08a; } 100% { background-color: transparent; } }
+.ns-pl-sang > tr > td, tr.ns-pl-sang > td { animation: ns-pl-sang 2s ease-out; }
+@media (prefers-reduced-motion: reduce) { .ns-pl-sang > tr > td, tr.ns-pl-sang > td { animation-duration: .01s; background-color: #fef9c3; } }
+.ns-pl-ve-lich { float: right; margin: 0 0 0 .5rem; border: 0; background: none; padding: 0 .15rem; font: inherit; font-size: .72rem;
+    font-weight: 700; color: var(--ns-primary); cursor: pointer; }
+
 /* ── Trang công nhân /phieuluong — một cột, chữ to, bấm bằng ngón cái ───────────────────────────────────── */
 .ns-cn { padding-bottom: 1.5rem; }
 .ns-cn-main { max-width: 640px; }
@@ -306,6 +347,13 @@ body > .web-footer, body > footer, .navbar.navbar-light, .page-footer { display:
 .ns-tk-acc { flex: 1 1 160px; font-size: .8rem; }
 .ns-tk-row .ns-actions { margin-left: auto; }
 .ns-tk-mk { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.25rem; font-weight: 800; letter-spacing: 1px; }
+/* Link đăng nhập một chạm: QR (quét là vào) + link + Sao chép / Gửi qua Zalo */
+.ns-tk-link { display: flex; gap: .9rem; align-items: center; flex-wrap: wrap; background: var(--ns-surface-2); border-radius: var(--ns-radius-md); padding: .8rem; margin: .6rem 0 .4rem; }
+.ns-tk-qr { background: #fff; border-radius: 10px; padding: 4px; line-height: 0; margin: 0 auto; max-width: 100%; }
+.ns-tk-qr svg { display: block; max-width: 100%; height: auto; }
+.ns-tk-link-chu { flex: 1 1 210px; min-width: 0; display: flex; flex-direction: column; gap: .45rem; }
+.ns-tk-link-tieu { font-weight: 800; }
+.ns-app .ns-input.ns-tk-link-o { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .78rem; width: 100%; }
 
 /* ── Trang công nhân: màn báo (thẻ của người khác / chưa gắn hồ sơ) + nút đăng xuất để đăng nhập bằng thẻ ── */
 .ns-cn-bao { padding-top: 2.5rem; gap: .7rem; color: var(--ns-text-2); }

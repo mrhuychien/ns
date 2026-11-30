@@ -21,6 +21,7 @@ from frappe import _
 from frappe.utils import cint, flt, getdate
 
 from ns.api import guard
+from ns.api.common import F_BAO_HIEM
 
 DT_NHAT = "SalaryDay"
 DT_KHOAN = "SX Phieu Luong"
@@ -63,6 +64,29 @@ def _ten_nv(employee):
     if not employee:
         return ""
     return frappe.db.get_value("Employee", employee, "employee_name") or employee
+
+
+def _khau_tru(bao_hiem, tien_phat, tong_khau_tru):
+    """Mục KHẤU TRỪ của phiếu: bảo hiểm xã hội + các khoản phạt — đúng hai khoản controller sx / Client Script cộng
+    vào tổng khấu trừ (tong_khau_tru = tien_phat + bao_hiem). Luôn trả cả hai (kể cả 0 đồng): phiếu giấy luôn có
+    dòng khấu trừ, công nhân thấy "BHXH 0 đ" thì biết tháng này không bị trừ chứ không phải phiếu thiếu mục.
+    Tổng khấu trừ in trên phiếu lệch hai khoản (phiếu cũ sửa tay) → phần lệch thành "khấu trừ khác" để các dòng luôn
+    cộng ra đúng con số trên phiếu — không tự sửa số của phiếu."""
+    bh, phat, tong = flt(bao_hiem), flt(tien_phat), flt(tong_khau_tru)
+    khac = round(tong - bh - phat)
+    return {"bao_hiem": bh, "tien_phat": phat, "khau_tru_khac": float(khac) if abs(khac) >= 1 else 0.0}
+
+
+def _bhxh_ho_so(employee):
+    """Mức trừ bảo hiểm / tháng trên HỒ SƠ (Employee.custom_bảo_hiểm) — màn nhân sự nhắc khi phiếu nháp chưa trừ
+    bảo hiểm mà hồ sơ có mức. Site không có field / không có nhân viên → None (không nhắc)."""
+    try:
+        if not employee or not frappe.get_meta("Employee").has_field(F_BAO_HIEM):
+            return None
+        v = frappe.db.get_value("Employee", employee, F_BAO_HIEM)
+    except Exception:
+        return None
+    return flt(v) if v not in (None, "") else None
 
 
 # ─────────────────────────────────────────────────────────── công khoán ──
@@ -111,7 +135,7 @@ def xem_khoan(p):
         (_("Chuyên cần"), p.get("chuyen_can")), (_("Hỗ trợ ngày công"), p.get("ho_tro_ngay_cong")),
         (_("Thưởng thâm niên"), p.get("thuong_tham_nien")), (_("Hỗ trợ khác"), p.get("ho_tro")),
     ]
-    tru = [(_("Tiền phạt"), p.get("tien_phat")), (_("Bảo hiểm"), p.get("bao_hiem"))]
+    tru = [(_("Bảo hiểm xã hội"), p.get("bao_hiem")), (_("Các khoản phạt"), p.get("tien_phat"))]
     return {
         "loai": "khoan", "loai_ten": _("Lương công khoán"), "doctype": DT_KHOAN, "name": p.name,
         "employee": p.get("employee"), "ten": p.get("ten_nhan_vien") or _ten_nv(p.get("employee")),
@@ -119,6 +143,8 @@ def xem_khoan(p):
         "docstatus": _docstatus(p), "da_duyet": _docstatus(p) == 1, "trang_thai": p.get("trang_thai") or "",
         "ngay_cong": flt(p.get("ngay_cong")), "ngay_san_xuat": flt(p.get("ngay_san_xuat")),
         "cong": _khoan(cong), "tru": _khoan(tru),
+        **_khau_tru(p.get("bao_hiem"), p.get("tien_phat"), p.get("tong_khau_tru")),
+        "bhxh_ho_so": _bhxh_ho_so(p.get("employee")),
         "tong_tien": flt(p.get("tong_tien")), "tong_khau_tru": flt(p.get("tong_khau_tru")),
         "thuc_nhan": flt(p.get("luong_thuc_nhan")),
         "san_pham": sorted(sp.values(), key=lambda g: -g["thanh_tien"]),
@@ -163,7 +189,7 @@ def xem_nhat(p):
         (_("Hỗ trợ ngày công"), p.get("hotrongaycong")), (_("Hỗ trợ"), p.get("hotro")),
         (_("Thưởng khác"), p.get("thuongkhac")), (_("Thưởng thâm niên"), p.get("thuongthamnien")),
     ]
-    tru = [(_("Tiền phạt"), p.get("tienphat")), (_("Bảo hiểm"), p.get("baohiem"))]
+    tru = [(_("Bảo hiểm xã hội"), p.get("baohiem")), (_("Các khoản phạt"), p.get("tienphat"))]
     ngay = []
     for r in sorted(p.get("chamcong") or [], key=lambda r: _ngay(r.get("ngaycc")) or ""):
         d = _ngay(r.get("ngaycc"))
@@ -177,6 +203,8 @@ def xem_nhat(p):
         "ngay_cong": flt(p.get("congngay")), "ngay_san_xuat": flt(p.get("ngaysanxuat")),
         "lam_them": flt(p.get("lamthem")), "luong_co_ban": flt(p.get("luongcoban")),
         "cong": _khoan(cong), "tru": _khoan(tru),
+        **_khau_tru(p.get("baohiem"), p.get("tienphat"), p.get("tongkhautru")),
+        "bhxh_ho_so": _bhxh_ho_so(p.get("employee")),
         "tong_tien": flt(p.get("tongtien")), "tong_khau_tru": flt(p.get("tongkhautru")),
         "thuc_nhan": flt(p.get("luongthucnhan")),
         "chuyen_khoan": flt(p.get("luongck")),

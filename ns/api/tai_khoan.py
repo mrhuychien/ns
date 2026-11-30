@@ -24,7 +24,11 @@ Không có chặn này thì màn "tài khoản công nhân" đổi được mậ
 SĐT trên hồ sơ gõ nhầm một số là trùng tài khoản của người khác → người đó đọc được lương của hồ sơ này. Tìm thấy
 tài khoản sẵn có thì KHÔNG tự gắn: trả tên chủ tài khoản để HR nhìn rồi gọi lại với xac_nhan=1.
 
-Mật khẩu chỉ hiện ĐÚNG MỘT LẦN (Frappe lưu băm). Mất thẻ → Cấp lại (mật khẩu mới + đăng xuất mọi máy).
+═══ LINK / QR ĐĂNG NHẬP MỘT CHẠM (ns.api.dang_nhap) ═══
+Tài khoản riêng của app có thêm một link /vaoluong?k=… — QR trên màn lúc tạo, QR trên thẻ in, chép gửi Zalo: bấm /
+quét là vào thẳng phiếu lương, không gõ gì. Tài khoản dùng chung KHÔNG có link (xem docstring dang_nhap).
+
+Mật khẩu chỉ hiện ĐÚNG MỘT LẦN (Frappe lưu băm). Mất thẻ → Cấp lại (mật khẩu mới + link mới + đăng xuất mọi máy).
 Quyền: xem = guard() (HR User trở lên); tạo / cấp lại / khoá / gỡ = guard_quan_ly() (HR Manager, System Manager)
 — cấp quyền đăng nhập là việc của quản lý.
 """
@@ -104,6 +108,20 @@ def _cong_nhan(ten):
     from ns.api import cong_nhan
 
     return getattr(cong_nhan, ten, None)
+
+
+def _dang_nhap(ten):
+    """Hàm `ten` của ns.api.dang_nhap, lấy LÚC CẦN (cùng lý do với _cong_nhan)."""
+    from ns.api import dang_nhap
+
+    return getattr(dang_nhap, ten, None)
+
+
+def _cap_link(user, employee, moi=False):
+    """Link đăng nhập một chạm của tài khoản riêng ({link, moi, lan_cuoi, so_lan}) — None với tài khoản dùng chung
+    hoặc site chưa migrate DocType NS Ma Dang Nhap (thẻ / màn hình lùi về QR mở trang + đăng nhập bằng mật khẩu)."""
+    ham = _dang_nhap("cap")
+    return ham(user, employee, moi=moi) if ham else None
 
 
 def _dia_chi_the(employee):
@@ -207,15 +225,18 @@ def _can_role():
     dam_bao_role()
 
 
-def _the(e, user, mat_khau=None, **them):
-    """Dữ liệu một thẻ đăng nhập (màn in thẻ). `url` (ngắn) in thành chữ để gõ tay; `url_qr` nằm trong QR và mang mã
-    chủ thẻ (?the=) — máy đang đăng nhập tài khoản khác thì trang biết thẻ là của ai: phòng nhân sự xem như công nhân,
-    người khác được mời đăng xuất rồi đăng nhập bằng thẻ (xem www/phieuluong.py)."""
-    u = frappe.db.get_value("User", user, ["username", "mobile_no", "full_name"], as_dict=True) or {}
+def _the(e, user, mat_khau=None, link=None, **them):
+    """Dữ liệu một thẻ đăng nhập (màn kết quả, màn in thẻ). `url` (ngắn) in thành chữ để gõ tay. `url_qr` là thứ nằm
+    trong QR: tài khoản riêng → LINK ĐĂNG NHẬP MỘT CHẠM (quét là vào, không gõ gì); tài khoản dùng chung (không có link)
+    → /phieuluong?the=<mã NV> — máy đang đăng nhập tài khoản khác thì trang biết thẻ là của ai (www/phieuluong.py)."""
+    u = frappe.db.get_value("User", user, ["username", "mobile_no", "full_name", "enabled"], as_dict=True) or {}
+    lk = (link or {}).get("link")
     return {
         "employee": e.name, "ten": e.employee_name or e.name, "user": user,
-        "sdt": u.get("username") or u.get("mobile_no") or "", "mat_khau": mat_khau,
-        "url": get_url(TRANG_CN), "url_qr": get_url(_dia_chi_the(e.name)), **them,
+        "sdt": u.get("username") or u.get("mobile_no") or "", "mat_khau": mat_khau, "bat": bool(cint(u.get("enabled"))),
+        "url": get_url(TRANG_CN), "url_qr": lk or get_url(_dia_chi_the(e.name)),
+        "link": lk, "link_moi": bool((link or {}).get("moi")), "link_lan_cuoi": (link or {}).get("lan_cuoi"),
+        "link_so_lan": cint((link or {}).get("so_lan")), **them,
     }
 
 
@@ -332,7 +353,9 @@ def tao(employee, sdt=None, xac_nhan=0):
                 _can_role()
                 doc.flags.ignore_permissions = True
                 doc.add_roles(ROLE_CN)
-        return _the(e, user, None, lien_ket=True, dung_chung=not rieng)
+        # Gắn cho hồ sơ MỚI → mã mới (link cũ của tài khoản — nếu còn — không đi theo sang người khác)
+        return _the(e, user, None, link=_cap_link(user, e.name, moi=True) if rieng else None, lien_ket=True,
+                    dung_chung=not rieng)
 
     _can_role()
     mk = mat_khau_moi()
@@ -351,7 +374,7 @@ def tao(employee, sdt=None, xac_nhan=0):
     doc.flags.ignore_permissions = True
     doc.insert()
     _gan(e.name, doc.name)
-    return _the(e, doc.name, mk, lien_ket=False, dung_chung=False)
+    return _the(e, doc.name, mk, link=_cap_link(doc.name, e.name, moi=True), lien_ket=False, dung_chung=False)
 
 
 def _tk_cua(employee, rieng=True):
@@ -369,7 +392,8 @@ def _tk_cua(employee, rieng=True):
 
 @frappe.whitelist()
 def cap_lai(employee):
-    """Mật khẩu mới cho tài khoản riêng của app + đăng xuất mọi máy đang dùng (mất thẻ / quên mật khẩu)."""
+    """Mật khẩu mới + LINK / QR mới cho tài khoản riêng của app + đăng xuất mọi máy đang dùng (mất thẻ / quên mật
+    khẩu): QR trên thẻ cũ cũng là chìa khoá nên đổi cùng lúc."""
     guard_quan_ly()
     e, user = _tk_cua(employee)
     mk = mat_khau_moi()
@@ -378,7 +402,45 @@ def cap_lai(employee):
     doc.flags.ignore_permissions = True
     doc.save()
     _dang_xuat_het(user)
-    return _the(e, user, mk, lien_ket=False, dung_chung=False)
+    return _the(e, user, mk, link=_cap_link(user, e.name, moi=True), lien_ket=False, dung_chung=False)
+
+
+def _tk_link(employee):
+    """(hồ sơ, tài khoản) được có link một chạm — chỉ tài khoản riêng của app."""
+    e, user = _tk_cua(employee, rieng=False)
+    if not la_tk_rieng(user):
+        frappe.throw(_("Tài khoản {0} dùng chung với chức năng khác (app sx / Desk) — không cấp link đăng nhập một "
+                       "chạm (ai cầm link sẽ vào được cả chức năng đó). Người này đăng nhập bằng mật khẩu đang dùng."
+                       ).format(user))
+    return e, user
+
+
+def _link_hoac_bao(e, user, moi):
+    lk = _cap_link(user, e.name, moi=moi)
+    if not lk:
+        frappe.throw(_("Site chưa có bảng NS Ma Dang Nhap — chạy bench --site … migrate rồi bench restart."))
+    return _the(e, user, None, link=lk, lien_ket=False, dung_chung=False)
+
+
+@frappe.whitelist()
+def link(employee):
+    """Link đăng nhập một chạm của một công nhân (chép gửi Zalo / hiện QR cho quét). Đã có thì trả ĐÚNG link cũ —
+    thẻ đã in, tin đã gửi vẫn dùng được; chưa có thì tạo."""
+    guard_quan_ly()
+    e, user = _tk_link(employee)
+    return _link_hoac_bao(e, user, moi=False)
+
+
+@frappe.whitelist()
+def doi_link(employee):
+    """Đổi link (gửi nhầm người / lộ link): link + QR cũ hết dùng ngay VÀ đăng xuất mọi máy đang dùng tài khoản này —
+    người nhận nhầm đã bấm link cũ cũng bị đá ra (phiên Frappe sống tới hết hạn nếu không đăng xuất). Công nhân bấm
+    link mới là vào lại. Mật khẩu giữ nguyên."""
+    guard_quan_ly()
+    e, user = _tk_link(employee)
+    out = _link_hoac_bao(e, user, moi=True)
+    _dang_xuat_het(user)
+    return out
 
 
 @frappe.whitelist()
@@ -402,6 +464,9 @@ def go(employee):
     if not user:
         return {"employee": e.name, "user": None}
     _gan(e.name, None)
+    xoa = _dang_nhap("xoa")
+    if xoa:
+        xoa(user)                                                # thu hồi link / QR một chạm
     if frappe.db.exists("User", user):
         rieng = la_tk_rieng(user)
         doc = frappe.get_doc("User", user)
