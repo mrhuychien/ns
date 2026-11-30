@@ -11,7 +11,11 @@ server tính đồng bộ → cho ngay kết quả của lần Save thứ hai. S
 chỉ bớt một lần bấm.
 
 Bật hook: `bench --site <site> set-config ns_tinh_lai_salaryday 1` rồi `bench restart`
-— CHỈ sau khi `doi_chieu` lệch = 0 trên mọi phiếu (xem README).
+— CHỈ sau khi `doi_chieu` lệch = 0 trên mọi phiếu (xem README). Bật xong: `tinh_lai_nhap` tính lại một lượt mọi phiếu
+nháp của tháng đang chạy (hook chỉ tính ở lần lưu kế tiếp của từng phiếu).
+
+Đúng-như-JS được kiểm bằng cách chạy NGUYÊN Client Script của site (scripts/fixtures/salaryday-client-script.js) bằng
+Node trên hàng nghìn phiếu ngẫu nhiên và so từng ô với tinh_lai — scripts/test-p1.py.
 """
 import math
 
@@ -66,6 +70,21 @@ def tham_so():
     for k in out:
         if k != "THANG_CAO_DIEM":
             out[k] = flt(out[k])
+    return out
+
+
+def tham_so_khac_js(ts=None):
+    """Tham số đang dùng KHÁC giá trị gõ cứng trong Client Script (FALLBACK) — vd ai đó đổi tiền ăn ca ở SX Settings
+    cho lương khoán thì lương công nhật tính phía máy chủ cũng đổi theo. [(khoá, đang dùng, JS)]; rỗng = y như JS."""
+    ts = ts or tham_so()
+    js = {k: (v if k == "THANG_CAO_DIEM" else flt(v)) for k, v in FALLBACK.items()}
+    out = []
+    for k, v in ts.items():
+        if k == "THANG_CAO_DIEM":
+            if _thang_cao_diem(ts) != _thang_cao_diem(js):
+                out.append((k, v, js[k]))
+        elif abs(flt(v) - js[k]) > 1e-9:
+            out.append((k, v, js[k]))
     return out
 
 
@@ -318,4 +337,65 @@ def doi_chieu(thang, nam, in_bang=True):
                 for f, a, b, d in r["diff"]:
                     print(f"{r['name']:22s} {r['employee'] or '':14s} {f:16s} {a:16,.2f} {b:16,.2f} {d:14,.2f}")
         print("\nTham số dùng:", {k: v for k, v in ts.items()})
-    return {"thang": thang, "nam": nam, "so_phieu": len(names), "khop": khop, "lech": lech, "lech_tham_nien": lech_tham_nien, "tham_so": ts}
+        for k, v, js in tham_so_khac_js(ts):
+            print(f"⚠ {k} = {v} — KHÁC Client Script ({js}): SX Settings đang đặt khác số gõ cứng trong JS")
+    return {"thang": thang, "nam": nam, "so_phieu": len(names), "khop": khop, "lech": lech, "lech_tham_nien": lech_tham_nien,
+            "tham_so": ts, "tham_so_khac_js": tham_so_khac_js(ts)}
+
+
+def tinh_lai_nhap(thang, nam, luu=0, in_bang=True):
+    """Tính lại một lượt mọi phiếu NHÁP của tháng — dùng lúc BẬT P1.
+
+    bench --site site1.local execute ns.salaryday.tinh_lai_nhap --kwargs "{'thang':11,'nam':2026}"
+        → XEM TRƯỚC: in phiếu nào sẽ đổi số, đổi ô nào (không ghi gì).
+    bench --site site1.local execute ns.salaryday.tinh_lai_nhap --kwargs "{'thang':11,'nam':2026,'luu':1}"
+        → tính lại + LƯU thật.
+
+    Hook validate chỉ tính lại một phiếu ở lần lưu kế tiếp của nó (chấm công trên /chamcong2, bấm Lưu trên Desk); lệnh
+    này đưa cả tháng về số đúng ngay để lưới lương ở /ns và trang công nhân /phieuluong thấy luôn. Chỉ phiếu nháp
+    (docstatus 0) — phiếu đã duyệt / huỷ không đụng. Lưu thật đòi P1 ĐANG BẬT (đã qua doi_chieu). Phiếu lỗi khi lưu:
+    in ra, làm tiếp phiếu khác."""
+    thang, nam, luu = cint(thang), cint(nam), cint(luu)
+    if luu and not bat_hook():
+        msg = ("P1 chưa bật — chạy doi_chieu, rồi `bench --site … set-config ns_tinh_lai_salaryday 1` + `bench restart`, "
+               "sau đó mới lưu. Không ghi gì.")
+        if in_bang:
+            print(msg)
+        return {"thang": thang, "nam": nam, "loi_chung": msg, "doi": [], "loi": [], "da_luu": False}
+    ts = tham_so()
+    names = frappe.get_all("SalaryDay", filters={"docstatus": 0, "month": thang, "year": nam}, pluck="name",
+                           order_by="employee asc", limit_page_length=0)
+    doi, loi, khong_doi = [], [], 0
+    for n in names:
+        doc = frappe.get_doc("SalaryDay", n)
+        truoc = {f: flt(doc.get(f)) for f in FIELD_TIEN}
+        tinh_lai(doc, ts)
+        sau = {f: flt(doc.get(f)) for f in FIELD_TIEN}
+        diff = [(f, truoc[f], sau[f], sau[f] - truoc[f]) for f in FIELD_TIEN if abs(sau[f] - truoc[f]) > 0.005]
+        if not diff:
+            khong_doi += 1
+            continue
+        if luu:
+            try:
+                doc.flags.ignore_permissions = True
+                doc.save()
+            except Exception as e:       # một phiếu hỏng không chặn cả tháng — in ra để người xem
+                loi.append({"name": n, "employee": doc.get("employee"), "loi": str(e)})
+                continue
+        doi.append({"name": n, "employee": doc.get("employee"), "diff": diff})
+    if luu:
+        frappe.db.commit()
+    else:
+        frappe.db.rollback()          # xem trước: chắc chắn không ghi gì
+    if in_bang:
+        print(f"\n=== Phiếu NHÁP SalaryDay T{thang}/{nam}: {len(names)} phiếu · {'ĐÃ LƯU' if luu else 'sẽ đổi'} "
+              f"{len(doi)} · đã đúng {khong_doi} · lỗi {len(loi)} ===")
+        for r in doi:
+            for f, a, b, d in r["diff"]:
+                print(f"{r['name']:22s} {r['employee'] or '':14s} {f:16s} {a:16,.2f} → {b:16,.2f} ({d:+,.2f})")
+        for r in loi:
+            print(f"LỖI {r['name']} {r['employee'] or ''}: {r['loi']}")
+        if not luu and doi:
+            print("\nXem trước — chưa ghi gì. Lưu thật: thêm 'luu':1 vào --kwargs.")
+    return {"thang": thang, "nam": nam, "so_phieu": len(names), "doi": doi, "khong_doi": khong_doi, "loi": loi,
+            "da_luu": bool(luu)}

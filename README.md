@@ -115,26 +115,48 @@ của trang dùng nó (`scripts/test-importmap.py` bắt thiếu).
 
 ## P1 — tính lại `SalaryDay` phía server (§7)
 
-Hook `SalaryDay.validate → ns.salaryday.validate_hook` **đã đăng ký nhưng TẮT mặc định**: chỉ chạy khi
-`site_config.json` có `ns_tinh_lai_salaryday = 1`. Quy trình bật:
+**Vì sao**: công thức lương công nhật đang nằm trong Client Script — chỉ chạy khi mở phiếu trên Desk và bấm Lưu (thâm
+niên còn phải bấm Lưu **2 lần**: hai `frappe.call` tra công tháng trước trả về sau khi lưu xong). `/chamcong2` ghi công
+bằng `frappe.client.save` thì tiền trên phiếu không đổi theo → lưới lương / trang công nhân thấy số cũ.
+**P1**: `ns/salaryday.py` port **y nguyên** Client Script, hook `SalaryDay.validate → ns.salaryday.validate_hook` — máy
+chủ tính **mỗi lần phiếu được lưu** từ bất cứ đâu (Desk, `/chamcong2`, API), kể cả thâm niên ngay lần đầu. Hook **đã
+đăng ký nhưng TẮT mặc định**: chỉ chạy khi `site_config.json` có `ns_tinh_lai_salaryday = 1`; lỗi tính toán chỉ ghi
+Error Log, không chặn lưu công.
+
+**Đúng như Client Script — đã kiểm bằng chính JS của site**: `scripts/fixtures/salaryday-client-script.js` là Client
+Script chép nguyên từ Desk (người dùng gửi 30/11/2026); `scripts/test-p1.py` chạy NGUYÊN đoạn JS đó bằng Node (mô phỏng
+Desk: `frappe.call` trả về sau → Lưu lần 2) trên 2.000 phiếu ngẫu nhiên phủ mọi nhánh (Chủ nhật, 1/1, tháng 2, nửa công,
+làm thêm quanh 3 giờ, ăn ca tối, Bình Dương, HR-EMP-00035 / 00045, ba mức chuyên cần kể cả tháng cao điểm 11, 12, 1, hỗ
+trợ ngày công, thâm niên qua năm, phạt, bảng trống, trình duyệt múi giờ khác) và so **từng ô tiền** với `tinh_lai`:
+không lệch. Thử phá 13/13. Khác biệt duy nhất (có chủ đích, SPEC §7): tích thâm niên mà **thiếu phiếu tháng trước** —
+Client Script ra NaN (tổng tiền hỏng), máy chủ coi tháng thiếu là 0 công. Client Script trên site đổi thì chép lại vào
+fixture rồi chạy `python3 scripts/test-p1.py`.
+
+**Tham số**: hằng số đọc từ `SX Settings` (cùng chỗ lương khoán) với giá trị mặc định = số gõ cứng trong JS (ăn ca
+20.000, ăn đêm 10.000, hệ số 1,2, chuyên cần 200.000 / 300.000 / 1.000.000, chuẩn 22, hỗ trợ 70.000, thâm niên 5%, cao
+điểm 11, 12, 1). Ai đổi SX Settings cho lương khoán thì công nhật tính ở máy chủ đổi theo — `doi_chieu` in dòng
+`⚠ … KHÁC Client Script` nếu có.
+
+**Quy trình bật** (một lần):
 
 ```bash
-# 1) Đối chiếu từng tháng (không ghi gì, chỉ in bảng lệch)
-bench --site site1.local execute ns.salaryday.doi_chieu --kwargs "{'thang':6,'nam':2026}"
-bench --site site1.local execute ns.salaryday.doi_chieu --kwargs "{'thang':7,'nam':2026}"
-bench --site site1.local execute ns.salaryday.doi_chieu --kwargs "{'thang':8,'nam':2026}"
+# 1) Đối chiếu từng tháng đã duyệt (không ghi gì, chỉ in bảng lệch + cảnh báo tham số khác JS)
 bench --site site1.local execute ns.salaryday.doi_chieu --kwargs "{'thang':9,'nam':2026}"
-# 2) CHỈ khi lệch = 0 trên mọi phiếu (phiếu tinhthuongthamnien=1 chỉ lệch đúng phần thâm niên
+bench --site site1.local execute ns.salaryday.doi_chieu --kwargs "{'thang':10,'nam':2026}"
+# 2) CHỈ khi lệch = 0 trên mọi phiếu (phiếu tinhthuongthamnien=1 chỉ lệch đúng phần thâm niên — kế toán mới Lưu 1 lần —
 #    được liệt kê riêng để kiểm) → bật:
 bench --site site1.local set-config ns_tinh_lai_salaryday 1
 bench restart
-# 3) Client Script SalaryDay giữ chạy song song 1 tháng, rồi mới disable.
+# 3) Tính lại một lượt mọi phiếu NHÁP của tháng đang chạy (hook chỉ tính phiếu ở lần lưu kế tiếp của nó):
+bench --site site1.local execute ns.salaryday.tinh_lai_nhap --kwargs "{'thang':11,'nam':2026}"          # xem trước
+bench --site site1.local execute ns.salaryday.tinh_lai_nhap --kwargs "{'thang':11,'nam':2026,'luu':1}"  # lưu thật
+# 4) Thử: sửa 1 ô công trên /chamcong2 → mở phiếu đó trên Desk: tiền đã đúng, không cần bấm Lưu.
+# 5) Client Script SalaryDay giữ chạy song song 1 tháng (ra cùng số, vô hại), rồi Desk → Client Script → SalaryDay →
+#    bỏ tích Enabled.
 ```
 
-Có lệch khác → **không tự sửa công thức**, gửi lại bảng lệch. Công thức port y nguyên Client Script
-(kể cả ngoại lệ `HR-EMP-00035`, `HR-EMP-00045`, Bình Dương, tháng 2); tham số đọc `SX Settings` qua
-`sx.utils.get_settings()` với fallback đúng giá trị JS. Khác biệt duy nhất: thâm niên tính đồng bộ
-(JS cần Save 2 lần) — số cuối cùng giống nhau.
+`tinh_lai_nhap`: chỉ phiếu nháp của tháng (đã duyệt / huỷ không đụng); lưu thật đòi P1 đang bật; phiếu lỗi khi lưu được
+in ra, các phiếu khác vẫn lưu; chạy lại vô hại. Có lệch ở bước 1 → **không tự sửa công thức**, gửi lại bảng lệch.
 
 ## Phiếu lương (port từ app sx: D110 + D234)
 
@@ -281,7 +303,8 @@ Gồm: `py_compile` + `node --check`; validator của skill nextcode-build (`val
 `check_doctype_json`, `lint_patches`); `test-importmap.py` (import map của `/ns` và `/phieuluong` là JSON hợp lệ và
 phủ đủ module dùng chung — Luật vàng #1; BUILD khớp — Luật vàng #2); `test-phieuluong.py` (view model: gộp sản phẩm,
 từng ngày, giờ, chưa có giá, Σ khoản = tổng thu nhập, tiền ước tính từng ngày công nhật — khớp / lệch phiếu, làm tròn
-giữ tổng, quyền), `test-tienngay.py` (tiền từng ngày công nhật = tách đúng công thức tháng `tinh_lai`: tính tay từng
+giữ tổng, quyền), `test-p1.py` (bản tính máy chủ = NGUYÊN Client Script của site chạy bằng Node, 2.000 phiếu ngẫu nhiên từng ô tiền;
+`tinh_lai_nhap`; cảnh báo tham số khác JS), `test-tienngay.py` (tiền từng ngày công nhật = tách đúng công thức tháng `tinh_lai`: tính tay từng
 nhánh + 600 phiếu ngẫu nhiên phủ 24 tổ hợp Bình Dương × mã đặc biệt × ăn ca tối × tháng 1), `test-congnhan.py` (rò rỉ: Guest / chưa gắn / bị khoá /
 truyền mã người khác, phiếu tạm tính mặc định + tắt bằng site_config, dòng "tiền chờ cập nhật" khi P1 chưa bật, xem
 như công nhân), `test-taikhoan.py` (tạo theo SĐT,
