@@ -17,9 +17,13 @@ Thấy phiếu nào:
   · Phòng nhân sự xem thay (quét thẻ / nút 👁): thấy cả phiếu tạm tính; mỗi phiếu kèm `cong_nhan_thay` (đã tắt cho công
     nhân xem nháp thì màn hình ghi "công nhân chưa thấy").
   · Phiếu đã huỷ không bao giờ.
+  · Phiếu công KHOÁN trước tháng 11/2026 không bao giờ (yêu cầu 30/11/2026: các tháng trước là chạy thử, số chưa chính
+    xác) — kể cả khi phòng nhân sự xem thay (màn đó là đúng màn công nhân thấy); phòng nhân sự xem phiếu cũ ở /ns. Công
+    nhật không giới hạn. Đổi mốc: `bench --site <site> set-config ns_cong_nhan_khoan_tu "12/2026"`; bỏ giới hạn: … 0.
 Không ghi gì. Đọc SalaryDay / SX Phieu Luong bỏ qua quyền DocType SAU KHI đã khoá phạm vi về đúng một nhân viên
 (gotcha #9) — role NS Cong Nhan không có quyền DocType nào.
 """
+import re
 from urllib.parse import quote
 
 import frappe
@@ -27,12 +31,15 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from ns.api import co_quyen
+from ns.api.common import la_khoan
 from ns.salaryday import bat_hook as p1_dang_bat
 from ns.api.phieu import chon_phieu, phieu_khoan, phieu_nhat
 from ns.api.phieu_luong import DT_KHOAN, DT_NHAT, lay_doc, xem_doc
 
 F_TK = "ns_tai_khoan"
 TRANG = "/phieuluong"
+# Phiếu lương KHOÁN trước tháng này là chạy thử (số chưa chính xác) — công nhân không xem (yêu cầu 30/11/2026).
+KHOAN_TU_MAC_DINH = "11/2026"
 
 
 def dia_chi_the(the=None):
@@ -67,6 +74,34 @@ def pham_vi(employee=None):
         frappe.throw(_("Tài khoản này chưa gắn với hồ sơ nhân viên nào — liên hệ phòng nhân sự."),
                      frappe.PermissionError)
     return emp, False
+
+
+def _doc_thang(v):
+    """ "MM/YYYY" → (năm, tháng) hoặc None."""
+    m = re.fullmatch(r"\s*(\d{1,2})\s*[/.-]\s*(\d{4})\s*", str(v if v is not None else ""))
+    return (int(m[2]), int(m[1])) if m and 1 <= int(m[1]) <= 12 else None
+
+
+def khoan_tu():
+    """(năm, tháng) đầu tiên công nhân xem được phiếu lương KHOÁN; None = không giới hạn.
+    site_config ns_cong_nhan_khoan_tu = "MM/YYYY" (mặc định 11/2026); 0 hoặc "" = không giới hạn. Gõ sai → về mặc định
+    (một lỗi gõ không được mở lộ phiếu chạy thử)."""
+    v = frappe.conf.get("ns_cong_nhan_khoan_tu", KHOAN_TU_MAC_DINH)
+    if v in (0, "0", "", None):
+        return None
+    return _doc_thang(v) or _doc_thang(KHOAN_TU_MAC_DINH)
+
+
+def khoan_tu_chu():
+    """Mốc ở dạng chữ cho màn hình ("11/2026"), hoặc None."""
+    tu = khoan_tu()
+    return f"{tu[1]}/{tu[0]}" if tu else None
+
+
+def _an_khoan(loai, nam, thang):
+    """Phiếu khoán của tháng trước mốc — ẩn với công nhân (và màn xem thay)."""
+    tu = khoan_tu()
+    return loai == "khoan" and tu is not None and (cint(nam), cint(thang)) < tu
 
 
 def xem_nhap():
@@ -104,7 +139,8 @@ def _theo_thang(rows, f_thang, f_nam):
 def _thong_tin(emp, xem_thay):
     e = frappe.db.get_value("Employee", emp, ["name", "employee_name", "department"], as_dict=True) or {}
     return {"employee": emp, "employee_name": e.get("employee_name") or emp, "department": e.get("department"),
-            "xem_thay": xem_thay, "xem_nhap": xem_nhap()}
+            "xem_thay": xem_thay, "xem_nhap": xem_nhap(), "khoan_tu": khoan_tu_chu(),
+            "la_khoan": la_khoan(e.get("department"))}
 
 
 @frappe.whitelist()
@@ -117,6 +153,8 @@ def cac_thang(employee=None):
             ("nhat", phieu_nhat(employees=[emp]), "month", "year", "luongthucnhan"),
             ("khoan", phieu_khoan(employees=[emp]), "thang", "nam", "luong_thuc_nhan")):
         for k, ds in _theo_thang(_hien(rows, xem_thay), ft, fn).items():
+            if _an_khoan(loai, *k):
+                continue                    # phiếu khoán chạy thử (trước mốc) — không hiện tháng đó vì phiếu này
             p, _trung = chon_phieu(ds)
             g = nhom.setdefault(k, {"nam": k[0], "thang": k[1], "thuc_nhan": 0.0, "so_phieu": 0, "tam_tinh": False,
                                     "cong_nhan_thay": False})
@@ -137,6 +175,8 @@ def phieu(thang, nam, employee=None):
     out = []
     for loai, dt, rows in (("nhat", DT_NHAT, phieu_nhat(thang, nam, [emp])),
                            ("khoan", DT_KHOAN, phieu_khoan(thang, nam, [emp]))):
+        if _an_khoan(loai, nam, thang):
+            continue                        # gọi thẳng tháng cũ cũng không lấy được phiếu khoán chạy thử
         p, _trung = chon_phieu(_hien(rows, xem_thay))
         if p:
             xem = xem_doc(lay_doc(dt, p.name))

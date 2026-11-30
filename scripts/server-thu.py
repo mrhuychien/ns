@@ -192,7 +192,11 @@ class H(BaseHTTPRequestHandler):
             GOI.clear()
             return self._gui(200, "ok")
         if p == "/__test/conf":                   # đặt site_config giả: /__test/conf?ns_cong_nhan_xem_nhap=0
-            F.CONF.update({k: int(v) for k, v in q.items()})
+            for k, v in q.items():                # ?xoa=<khoá> → bỏ khoá đó (về mặc định)
+                if k == "xoa":
+                    F.CONF.pop(v, None)
+                else:
+                    F.CONF[k] = int(v)
             return self._gui(200, json.dumps(F.CONF), "application/json")
         if p == "/__test/db":
             return self._gui(200, json.dumps(F.DB.get(q["dt"], {}).get(q["name"]), default=str), "application/json")

@@ -286,6 +286,7 @@ def danh_sach():
     return {
         "co_field": co_field, "dang_nhap_sdt": _dang_nhap_sdt(), "url": get_url(TRANG_CN), "dong": dong,
         "cong_nhan_xem_nhap": _xem_nhap(),
+        "cong_nhan_khoan_tu": (_cong_nhan("khoan_tu_chu") or (lambda: None))(),
         "tong_hop": {
             "so_nv": len(active),
             "co_tk": sum(1 for d in active if d["tai_khoan"]),

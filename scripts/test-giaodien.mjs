@@ -104,8 +104,14 @@ try {
         kiem('chào đúng người: tên + mã NV + bộ phận', gon(await p.textContent('.ns-cn-chao'))
             === 'Nguyễn Thị An HR-EMP-00001 · Công khoán - HGC', gon(await p.textContent('.ns-cn-chao')));
         const opts = await p.$$eval('#cn-chon option', (o) => o.map((x) => x.textContent));
-        kiem('công nhân thấy cả tháng TẠM TÍNH (T12 nháp), mới nhất trước', JSON.stringify(opts)
-            === JSON.stringify(['Tạm tính T12/2026', 'Tháng 11/2026', 'Tháng 10/2026']), JSON.stringify(opts));
+        kiem('công nhân thấy cả tháng TẠM TÍNH (T12 nháp), mới nhất trước; phiếu khoán T10 (chạy thử, trước 11/2026) KHÔNG có',
+            JSON.stringify(opts) === JSON.stringify(['Tạm tính T12/2026', 'Tháng 11/2026']), JSON.stringify(opts));
+        kiem('… chân trang công nhân khoán: "Phiếu lương khoán xem từ tháng 11/2026."',
+            gon(await p.textContent('.ns-cn-chan')).endsWith('Phiếu lương khoán xem từ tháng 11/2026.'), gon(await p.textContent('.ns-cn-chan')));
+        const cu = await p.evaluate(async () => (await (await fetch('/api/method/ns.api.cong_nhan.phieu', { method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'X-Frappe-CSRF-Token': window.NS_CONTEXT.csrfToken },
+            body: JSON.stringify({ thang: 10, nam: 2026 }) })).json()).message.phieu);
+        kiem('… gọi thẳng API tháng 10/2026 (phiếu khoán có thật trong DB) → server trả rỗng', Array.isArray(cu) && cu.length === 0, JSON.stringify(cu));
         kiem('mặc định tháng mới nhất; › tắt, ‹ bật', (await p.$eval('#cn-toi', (b) => b.disabled))
             && !(await p.$eval('#cn-lui', (b) => b.disabled)));
         const t12 = gon(await p.textContent('#cn-phieu'));
@@ -201,6 +207,12 @@ try {
         if (SHOT) await p.screenshot({ path: join(SHOT, 'cn-lich-bam-ngay.png') });
         await p.evaluate(() => window.scrollTo(0, 0));
 
+        kiem('T11 là tháng cũ nhất công nhân thấy: ‹ tắt', await p.$eval('#cn-lui', (b) => b.disabled));
+        // Phần dưới kiểm mục Khấu trừ trên phiếu T10 có phạt + BHXH → tạm bỏ mốc (site_config ns_cong_nhan_khoan_tu = 0)
+        await fetch(`${GOCURL}/__test/conf?ns_cong_nhan_khoan_tu=0`);
+        await p.reload({ waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('#cn-phieu .ns-pl');
+        kiem('bỏ mốc (site_config = 0) → T10 hiện lại', (await p.$$eval('#cn-chon option', (o) => o.length)) === 3);
         await p.click('#cn-lui');
         await p.waitForFunction(() => location.hash === '#2026-10' && document.querySelector('.ns-pl-tong-chinh b')?.textContent.includes('7.260.000'));
         const t10 = gon(await p.textContent('#cn-phieu'));
@@ -212,6 +224,11 @@ try {
         await p.reload({ waitUntil: 'domcontentloaded' });
         await p.waitForSelector('#cn-phieu .ns-pl');
         kiem('tải lại vẫn đúng tháng đang xem (#2026-10)', (await p.$eval('#cn-chon', (s) => s.selectedOptions[0].textContent)).startsWith('Tháng 10/2026'));
+        await fetch(`${GOCURL}/__test/conf?xoa=ns_cong_nhan_khoan_tu`);              // về mặc định 11/2026
+        await p.reload({ waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('#cn-phieu .ns-pl');
+        kiem('về mốc mặc định: địa chỉ #2026-10 (tháng chạy thử) → mở tháng mới nhất, không phải T10',
+            (await p.$eval('#cn-chon', (s) => s.selectedOptions[0].textContent)) === 'Tạm tính T12/2026');
         await p.waitForTimeout(3300);
         kiem('không có banner "bản CŨ" (BUILD trang khớp server)', !(await p.$('text=bản CŨ')));
 
@@ -314,8 +331,8 @@ try {
         kiem('… vừa màn 360px', (await tranNgang(p)) <= 0);
         // Nhân sự xem thay thấy CẢ phiếu tạm tính (T12 nháp) — mặc định công nhân cũng thấy (kiểm ở phần An bên trên)
         const optsHr = await p.$$eval('#cn-chon option', (o) => o.map((x) => x.textContent));
-        kiem('nhân sự xem thay: có cả tháng TẠM TÍNH (T12 nháp), mặc định mở tháng mới nhất', JSON.stringify(optsHr)
-            === JSON.stringify(['Tạm tính T12/2026', 'Tháng 11/2026', 'Tháng 10/2026'])
+        kiem('nhân sự xem thay: có cả tháng TẠM TÍNH (T12 nháp), mặc định mở tháng mới nhất; KHÔNG có phiếu khoán chạy thử T10',
+            JSON.stringify(optsHr) === JSON.stringify(['Tạm tính T12/2026', 'Tháng 11/2026'])
             && (await p.$eval('#cn-chon', (s) => s.selectedIndex)) === 0, JSON.stringify(optsHr));
         const t12 = gon(await p.textContent('#cn-phieu'));
         kiem('… phiếu tạm tính: nhãn Tạm tính; công nhân cũng thấy nên KHÔNG có dòng "công nhân chưa thấy"',
@@ -344,7 +361,7 @@ try {
             await cn.p.waitForSelector('#cn-phieu .ns-pl');
             const o = await cn.p.$$eval('#cn-chon option', (x) => x.map((y) => y.textContent));
             kiem('… và công nhân An lúc đó chỉ thấy tháng đã duyệt; chân trang nói phiếu chỉ hiện sau khi duyệt',
-                JSON.stringify(o) === JSON.stringify(['Tháng 11/2026', 'Tháng 10/2026'])
+                JSON.stringify(o) === JSON.stringify(['Tháng 11/2026'])
                 && gon(await cn.p.textContent('.ns-cn-chan')).includes('Phiếu chỉ hiện sau khi phòng lương duyệt'), JSON.stringify(o));
             await cn.ctx.close();
         }
@@ -404,6 +421,8 @@ try {
         kiem('4 người đang làm; An tài khoản dùng chung (có vai sx), Cường chưa có',
             dong.length === 4 && dong.find((x) => x.includes('Nguyễn Thị An')).includes('dùng chung')
             && dong.find((x) => x.includes('Lê Văn Cường')).includes('Chưa có tài khoản'), JSON.stringify(dong));
+        kiem('thanh báo màn Tài khoản: phiếu công khoán từ tháng 11/2026 (trước đó chạy thử)',
+            gon(await p.textContent('#tk-bao')).includes('Phiếu công khoán: từ tháng 11/2026 (tháng trước đó là chạy thử, công nhân không thấy).'));
         kiem('An (dùng chung): không có nút cấp lại / khoá, chỉ Gỡ', await p.$$eval('[data-emp="HR-EMP-00001"] button', (b) => b.map((x) => x.textContent.trim()).join('|')) === 'Gỡ');
         await p.click('#tk-chon-het');
         await p.click('#tk-tao-chon');
