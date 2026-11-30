@@ -333,7 +333,7 @@ Sau khi bật: Client Script giữ nguyên chạy song song 1 tháng (kết qu�
 ## 8. Việc làm tay ngoài code (mrhuychien làm trên Desk, Claude Code chỉ nhắc trong README)
 
 - **Đã duyệt:** `SalaryDay` → Role Permission Manager → xoá dòng role `Employee` (đang `write = 1`). Làm ngay, không chờ app.
-- `SX Phieu Luong.bao_hiem` nhập tay, không fetch từ `Employee.custom_bảo_hiểm` → cân nhắc `fetch_from` + `fetch_if_empty` (sửa trong app `sx`, không thuộc spec này).
+- `SX Phieu Luong.bao_hiem` nhập tay, không fetch từ `Employee.custom_bảo_hiểm` → cân nhắc `fetch_from` + `fetch_if_empty` (sửa trong app `sx`, không thuộc spec này). **Đã làm ở sx D244** (30/11/2026): lấy từ hồ sơ mỗi lần tính + ô *Nhập tay bảo hiểm*.
 - 14 user có `HR Manager` → rà lại.
 - 3 `SalaryDay` có month=0/year=0 → xoá.
 - Web Page `chamcong` (cũ) còn published → unpublish để khỏi nhầm.

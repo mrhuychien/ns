@@ -266,7 +266,8 @@ Sửa bố cục workspace trên site (kéo thả, thêm khối) thì Frappe lư
 - [ ] 3 `SalaryDay` có month=0/year=0 → xoá.
 - [ ] Web Page `chamcong` (cũ) → unpublish. Web Page `chamcong2` → thêm link "← Nhân sự" về `/ns`.
 - [ ] 14 user có `HR Manager` → rà lại.
-- [ ] `SX Phieu Luong.bao_hiem` nhập tay → cân nhắc `fetch_from Employee.custom_bảo_hiểm` + `fetch_if_empty` (sửa trong app `sx`).
+- [x] ~~`SX Phieu Luong.bao_hiem` nhập tay~~ → app `sx` **D244**: phiếu khoán lấy bảo hiểm từ hồ sơ (`custom_bảo_hiểm`) mỗi
+  lần tính, ô *Nhập tay bảo hiểm* cho tháng khác hồ sơ; patch sửa phiếu nháp. Cần `git pull` + `migrate` + `restart` app sx.
 - [ ] **System Settings → Allow Login using Mobile Number** (cho công nhân đăng nhập bằng SĐT) — nếu chưa bật.
 - [ ] Sau `migrate`: kiểm role **NS Cong Nhan** có *Home Page* = `phieuluong`, *Desk Access* tắt (Desk → Role).
 
