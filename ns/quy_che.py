@@ -4,7 +4,9 @@ Rà soát 01/12/2026 (chủ xưởng gửi bản quy chế: "rà soát lại xem
 từng mục ↔ chỗ tính trong code: README mục "Quy chế lương 09/TB-HGC". Các CON SỐ của quy chế (tiền ăn, chuyên cần, hỗ
 trợ việc làm, thâm niên, hệ số làm thêm) nằm ở SX Settings, dùng CHUNG cho lương công nhật (ns.salaryday) và lương khoán
 (app sx, SX Phieu Luong) — đổi một chỗ, cả hai theo; site không có ô / để trống thì công nhật dùng số của quy chế
-(ns.salaryday.FALLBACK). Lương thật vẫn chỉ tính trong hai controller; ở đây chỉ có lệnh kiểm và lệnh tính lại:
+(ns.salaryday.FALLBACK). Chủ xưởng xác nhận 01/12/2026: giá (đơn giá khoán, lương cơ bản) do người dùng tự cài; "Tháng
+cao điểm" là chỗ NGƯỜI DÙNG CHỌN tháng có chuyên cần đặc biệt (hết đợt ghi 0) — `kiem` chỉ hiện, không báo lệch, không
+ghi đè. Lương thật vẫn chỉ tính trong hai controller; ở đây chỉ có lệnh kiểm và lệnh tính lại:
 
     bench --site site1.local execute ns.quy_che.kiem
         → từng tham số: quy chế / ô SX Settings / công nhật đang dùng / khoán đang dùng — chỗ nào lệch. Không ghi gì.
@@ -36,6 +38,7 @@ THAM_SO = (
     ("HO_TRO_NGAY", "ho_tro_ngay_cong", "ho_tro_moi_ngay", "Hỗ trợ việc làm mỗi ngày thiếu", 70000, "§4"),
     ("TY_LE", "ty_le_tham_nien", "tham_nien", "Thưởng thâm niên (× lương ngày công)", 0.05, "§3"),
 )
+NGUOI_CHON = ("THANG_CAO_DIEM",)        # người dùng chọn ở SX Settings — chỉ hiện, không so với quy chế
 DT_KHOAN = "SX Phieu Luong"
 O_TIEN_KHOAN = ("tien_an", "luong_san_pham", "chuyen_can", "ho_tro_ngay_cong", "thuong_tham_nien", "bao_hiem",
                 "tong_tien", "luong_thuc_nhan")
@@ -94,9 +97,10 @@ def kiem(sua=0, in_bang=True):
         co_o = s is not None and s.meta.has_field(o)
         cn = ts.get(khoa)
         kh = cf.get(kk) if cf else None
-        dong.append({"khoa": khoa, "o": o, "nhan": nhan, "muc": muc, "quy_che": qc,
+        chon = khoa in NGUOI_CHON
+        dong.append({"khoa": khoa, "o": o, "nhan": nhan, "muc": muc, "quy_che": qc, "nguoi_chon": chon,
                      "sx_settings": s.get(o) if co_o else None, "co_o": co_o, "cong_nhat": cn, "khoan": kh,
-                     "dung": _khop(khoa, cn, qc) and (cf is None or _khop(khoa, kh, qc))})
+                     "dung": chon or (_khop(khoa, cn, qc) and (cf is None or _khop(khoa, kh, qc)))})
     sai = [d for d in dong if not d["dung"]]
     da_sua = []
     if sua and s is not None:
@@ -116,10 +120,10 @@ def kiem(sua=0, in_bang=True):
         print(f"\n=== Quy chế lương {QUY_CHE} — tham số đang chạy trên site ===")
         print(f"{'Mục':7s} {'Tham số':58s} {'Quy chế':>11s} {'SX Settings':>12s} {'Công nhật':>11s} {'Khoán':>11s}")
         for d in dong:
-            print(f"{d['muc']:7s} {d['nhan']:58s} {_so(d['khoa'], d['quy_che']):>11s} "
+            print(f"{d['muc']:7s} {d['nhan']:58s} {('(chọn)' if d['nguoi_chon'] else _so(d['khoa'], d['quy_che'])):>11s} "
                   f"{(_so(d['khoa'], d['sx_settings']) if d['co_o'] else '(không có)'):>12s} "
                   f"{_so(d['khoa'], d['cong_nhat']):>11s} {(_so(d['khoa'], d['khoan']) if cf else '—'):>11s}  "
-                  f"{'✓' if d['dung'] else '✗ LỆCH'}")
+                  f"{'người dùng chọn' if d['nguoi_chon'] else '✓' if d['dung'] else '✗ LỆCH'}")
         print(f"§6     Ăn tối khi làm thêm trong ngày: công nhật từ {gio:g} giờ trở lên (quy chế) · khoán: QC chấm "
               f"\"ăn đêm\" trên bảng vào hộp (không theo giờ)")
         if s is None:
@@ -135,9 +139,9 @@ def kiem(sua=0, in_bang=True):
                   "bench --site <site> execute ns.quy_che.kiem --kwargs \"{'sua':1}\"")
         else:
             print("\nMọi tham số khớp quy chế.")
-        print("Không kiểm được bằng máy, cần người xem: đơn giá khoán đã tăng 5% từ 01/11/2026 chưa (§1); ai đủ 1 năm "
-              "thâm niên thì tích \"Tính thưởng thâm niên\" trên phiếu tháng chi trả (§3); \"Ngày sản xuất\" của từng "
-              "phiếu (chuyên cần §2, hỗ trợ việc làm §4 tính theo ô này).")
+        print("Tháng cao điểm (chuyên cần 1.000.000): chọn ở SX Settings — hết đợt ghi 0 (để trống = mặc định 11,12,1). "
+              "Cần người nhập đúng: \"Ngày sản xuất\" của từng phiếu (chuyên cần §2, hỗ trợ việc làm §4 tính theo ô "
+              "này).")
     return {"quy_che": QUY_CHE, "tham_so": dong, "lech": [d["khoa"] for d in sai], "da_sua": da_sua,
             "gio_an_dem": gio, "co_sx": s is not None}
 

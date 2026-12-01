@@ -26,9 +26,12 @@ vẫn so theo quy tắc của JS (chỉ 1/1) để không lẫn hai chuyện.
 ═══ QUY CHẾ LƯƠNG 09/TB-HGC (02/11/2026, áp dụng từ 01/11/2026) — ns/quy_che.py đối chiếu từng mục ═══
 Client Script gõ cứng ăn ca 20.000 / ăn đêm 10.000 và "làm thêm TRÊN 3 giờ có ăn đêm" (quy chế cũ). Quy chế mới: ăn trưa
 30.000, ăn tối 15.000 (§5), ăn tối khi làm thêm TỪ 4 GIỜ trở lên (§6). Máy chủ: tiền ăn đọc SX Settings (thiếu thì
-FALLBACK = số của quy chế), ngưỡng ăn tối GIO_AN_DEM = 4 (so ≥). Số của JS giữ ở JS — chỉ để kiểm port (doi_chieu,
-scripts/test-p1.py chạy máy chủ ở chế độ JS: tham_so_js()).
+FALLBACK = số của quy chế), ngưỡng ăn tối GIO_AN_DEM = 4 (so ≥). Chuyên cần §2 "nghỉ 01 ngày vào chủ nhật … vẫn được
+thưởng chuyên cần" (chủ xưởng xác nhận 01/12/2026): xưởng chạy cả tháng (ngày SX > 29) mà chỉ nghỉ 1 ngày Chủ nhật / ngày
+tính như Chủ nhật, ngày thường đủ → 300.000 cả tháng cao điểm (JS: 200.000) — cùng quy tắc lương khoán (sx D246). Số +
+quy tắc của JS giữ ở JS — chỉ để kiểm port (doi_chieu, scripts/test-p1.py chạy máy chủ ở chế độ JS: tham_so_js()).
 """
+import calendar
 import math
 import re
 from datetime import date
@@ -56,7 +59,9 @@ FALLBACK = {
 # scripts/test-p1.py so với chính JS của site). Lương thật tính theo tham_so().
 JS = dict(FALLBACK, AN_CA=20000, AN_DEM=10000,
           NGAY_NHU_CHU_NHAT="01/01",          # ngoài Chủ nhật chỉ có mùng 1/1
-          GIO_AN_DEM=3, AN_DEM_JS=1)          # ăn đêm khi làm thêm TRÊN 3 giờ (so >, không phải ≥)
+          GIO_AN_DEM=3, AN_DEM_JS=1,          # ăn đêm khi làm thêm TRÊN 3 giờ (so >, không phải ≥)
+          CHUYEN_CAN_JS=1)                    # nghỉ 1 Chủ nhật khi xưởng chạy cả tháng → 200.000 (không tha)
+CO_JS = ("AN_DEM_JS", "CHUYEN_CAN_JS")       # cờ chế độ JS — không phải tham số
 JS_NGAY_LE = JS["NGAY_NHU_CHU_NHAT"]
 CHU = ("THANG_CAO_DIEM", "NGAY_NHU_CHU_NHAT")      # tham số dạng chữ (không ép số)
 MAP_SX = {
@@ -149,6 +154,23 @@ def ngay_le_cua(ts):
     return doc_ngay_le(ts.get("NGAY_NHU_CHU_NHAT") or FALLBACK["NGAY_NHU_CHU_NHAT"])
 
 
+def so_ngay_nhu_chu_nhat(month, year, ngay_le):
+    """Số ngày Chủ nhật + ngày tính như Chủ nhật trong tháng (lịch). Tháng / năm hỏng → None."""
+    try:
+        so = calendar.monthrange(cint(year), cint(month))[1]
+        ds = [date(cint(year), cint(month), d) for d in range(1, so + 1)]
+    except Exception:
+        return None
+    return sum(1 for dd in ds if dd.weekday() == 6 or la_ngay_nhu_chu_nhat(dd, ngay_le))
+
+
+def nghi_chi_chu_nhat(congngay, ngaysanxuat, month, year, ngay_le):
+    """Phần công thiếu nằm hết ở Chủ nhật / ngày tính như Chủ nhật: công ngày thường ≥ ngày SX − số ngày đó trong tháng
+    (xưởng chạy cả tháng thì chạy cả các ngày đó). Quy chế §2 — cùng cách lương khoán (sx D246)."""
+    n = so_ngay_nhu_chu_nhat(month, year, ngay_le)
+    return n is not None and congngay >= ngaysanxuat - n
+
+
 def la_ngay_nhu_chu_nhat(dd, ngay_le):
     """Ngày (không tính Chủ nhật — Chủ nhật xét riêng như JS) có trong danh sách ngày tính như Chủ nhật không."""
     hang_nam, rieng, _sai = ngay_le
@@ -167,7 +189,7 @@ def tham_so_khac_js(ts=None):
     js = tham_so_js()
     out = []
     for k, v in ts.items():
-        if k in ("GIO_AN_DEM", "AN_DEM_JS"):
+        if k in ("GIO_AN_DEM",) + CO_JS:
             continue
         if k == "THANG_CAO_DIEM":
             if _thang_cao_diem(ts) != _thang_cao_diem(js):
@@ -179,6 +201,9 @@ def tham_so_khac_js(ts=None):
             out.append((k, v, js[k]))
     if _quy_tac_an_dem(ts) != _quy_tac_an_dem(js):
         out.append(("GIO_AN_DEM", _quy_tac_an_dem(ts), _quy_tac_an_dem(js)))
+    if bool(cint(ts.get("CHUYEN_CAN_JS"))) != bool(cint(js.get("CHUYEN_CAN_JS"))):
+        out.append(("CHUYEN_CAN", "nghỉ 1 Chủ nhật (xưởng chạy cả tháng) vẫn mức cả tháng",
+                    "nghỉ 1 Chủ nhật → mức thường"))
     return out
 
 
@@ -267,6 +292,11 @@ def tinh_lai(doc, ts=None):
         chuyencan = CC_DAT
     if ngaysanxuat > 29 and ngaysanxuat - congngay - congchunhat < 1:
         chuyencan = CC_DU_CAO_DIEM if month in THANG_CAO_DIEM else CC_DU
+    elif (not cint(ts.get("CHUYEN_CAN_JS")) and ngaysanxuat > 29 and ngaysanxuat - congngay - congchunhat <= 1
+          and nghi_chi_chu_nhat(congngay, ngaysanxuat, month, year, ngay_le)):
+        # Quy chế §2 (chủ xưởng xác nhận 01/12/2026): xưởng chạy cả tháng, chỉ nghỉ 1 ngày Chủ nhật → mức cả tháng
+        # (300.000) — cả tháng cao điểm: 1.000.000 đòi đủ 100% cả Chủ nhật. JS: rơi xuống 200.000.
+        chuyencan = CC_DU
 
     hotrongaycong = 0.0
     if ngaysanxuat < CHUAN and ngaysanxuat - congngay < 1 and congngay + conglamthem < CHUAN:

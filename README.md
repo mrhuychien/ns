@@ -338,14 +338,14 @@ Yêu cầu: "đây là quy chế lương, rà soát lại xem hiện tại thự
 
 | Mục quy chế | Công nhật (ns) | Công khoán (sx) |
 |---|---|---|
-| §1 Lương cơ bản: văn phòng + công nhật xét từng người | ✓ ô "Lương cơ bản" trên hồ sơ → phiếu (fetch) | — |
-| §1 Công khoán tăng 5% | — | ⚠ là ĐƠN GIÁ khoán (dữ liệu), code không biết đã tăng chưa — người xem |
+| §1 Lương cơ bản: văn phòng + công nhật xét từng người | ✓ ô "Lương cơ bản" trên hồ sơ → phiếu (fetch) — người dùng tự cài | — |
+| §1 Công khoán tăng 5% | — | ✓ đơn giá khoán do người dùng tự cài (xác nhận 01/12/2026) |
 | §2 Chuyên cần 200.000: đủ 26 ngày / xưởng chạy < 26 ngày mà đi đủ | ✓ (cho thiếu ½ ngày) | ✓ |
 | §2 Chuyên cần 300.000: xưởng chạy cả tháng (Ngày SX > 29), đi đủ | ✓ (thiếu < 1 công) | ✓ |
-| §2 Đặc biệt 1.000.000 tháng 11/2026, 12/2026, 1/2027 | ✓ tháng 11, 12, 1 — **mọi năm** (SX Settings → Tháng cao điểm) | ✓ như công nhật |
-| §2 Nghỉ 1 Chủ nhật / ½ ngày thường vẫn được chuyên cần | ✓ ½ ngày; ❓ nghỉ 1 Chủ nhật khi xưởng chạy cả tháng → 200.000 (không phải 300.000 / 1.000.000) | ❓ như công nhật |
-| §3 Thâm niên 5% lương ngày công, tháng 11 → Tết, ≥ 1 năm | ✓ 5% × (tháng này + 2 tháng trước) khi tích ô trên phiếu tháng chi trả; ≥ 1 năm: người tích | ✓ 5% lương sản phẩm |
-| §4 Hỗ trợ việc làm 70.000 / ngày thiếu so với 22, tự ý nghỉ thì không | ✓; ❓ tháng 2 không tính (quy chế không ghi) | ✓; ❓ tháng 2 như công nhật |
+| §2 Đặc biệt 1.000.000 tháng 11/2026, 12/2026, 1/2027 | ✓ người dùng CHỌN tháng ở SX Settings → Tháng cao điểm (11,12,1); hết đợt ghi **0** (để trống = mặc định 11,12,1) | ✓ như công nhật |
+| §2 Nghỉ 1 Chủ nhật / ½ ngày thường vẫn được chuyên cần | ✓ ½ ngày thường; **Sửa** (xác nhận 01/12/2026): xưởng chạy cả tháng, chỉ nghỉ 1 ngày Chủ nhật / ngày như Chủ nhật → **300.000**, cả tháng cao điểm (Client Script cũ: 200.000) | **Sửa** như công nhật (sx D246) |
+| §3 Thâm niên 5% lương ngày công, tháng 11 → Tết, ≥ 1 năm | ✓ 5% × (tháng này + 2 tháng trước) khi tích ô trên phiếu tháng chi trả; ≥ 1 năm: người tích (xác nhận: không cần tự kiểm) | ✓ 5% lương sản phẩm |
+| §4 Hỗ trợ việc làm 70.000 / ngày thiếu so với 22, tự ý nghỉ thì không | ✓; tháng 2 không tính — vướng Tết nguyên đán (xác nhận 01/12/2026) | ✓ như công nhật |
 | §5 Ăn trưa 30.000 / ăn tối 15.000 | **Sửa**: mặc định 30.000 / 15.000; site đang để số cũ → `ns.quy_che.kiem` | Theo SX Settings (mặc định của sx vẫn 20.000 / 10.000) → `kiem` |
 | §6 Làm Chủ nhật / làm thêm giờ +20% | ✓ hệ số 1,2 | ✓ hệ số 1,2 (lương SP ngày Chủ nhật, ngày lễ) |
 | §6 Làm thêm từ 4 giờ: ăn ca 15.000 | **Sửa**: từ 4 giờ trở lên (Client Script cũ: TRÊN 3 giờ — 3,5 giờ cũng có) | QC chấm "ăn đêm" tay |
@@ -365,7 +365,11 @@ người được chuyên cần 200.000 và hỗ trợ (22 − công) × 70.000)
 
 Lưu ý: `tien_an_dem` của SX Settings cũng là tiền "ăn đêm" QC chấm cho lương khoán — nếu bên lương đang để 0 và tự quy
 đổi tay thì `sua=1` (15.000) làm phiếu khoán tự cộng tiền ăn đêm: thôi quy đổi tay. Ô để 0 thì công nhật cũng 0.
-`scripts/test-quyche.py` (chạy cả mã lương khoán thật của sx nếu repo sx nằm cạnh); thử phá 15/15.
+Chuyên cần nghỉ 1 Chủ nhật: xưởng chạy cả tháng (Ngày SX > 29), thiếu đúng 1 công và công ngày thường ≥ Ngày SX − số
+Chủ nhật / ngày như Chủ nhật trong tháng (`so_ngay_nhu_chu_nhat`; cùng cách tính với sx D246) → 300.000. Nghỉ ngày
+thường, Chủ nhật + ½ ngày, 1,5 Chủ nhật, xưởng chạy ≤ 29 ngày → như cũ. `kiem` coi Tháng cao điểm là ô người dùng chọn:
+chỉ hiện, không báo lệch, `sua=1` không ghi đè.
+`scripts/test-quyche.py` (chạy cả mã lương khoán thật của sx nếu repo sx nằm cạnh); thử phá 15/15 + 10/10.
 
 ## Icon NS ngoài trang chủ Desk
 

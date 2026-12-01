@@ -117,8 +117,10 @@ kiem("… bảng ghi đủ: quy chế / SX Settings / công nhật / khoán, dò
 if PL:
     kiem("… số khoán lấy từ CHÍNH mã sx (_cau_hinh): ăn ca 20.000", cot["AN_CA"]["khoan"] == 20000)
 kiem("chưa sua=1 → không ghi gì, chỉ chỉ cách sửa", not GHI and "'sua':1" in o)
-kiem("in luôn ngưỡng ăn tối của công nhật (từ 4 giờ) + việc phải người xem (đơn giá khoán +5%, tích thâm niên, Ngày "
-     "sản xuất)", "từ 4 giờ" in o and "5%" in o and "thâm niên" in o and "Ngày sản xuất" in o, o[-500:])
+kiem("in luôn ngưỡng ăn tối của công nhật (từ 4 giờ), Tháng cao điểm do người dùng chọn (hết đợt ghi 0), nhắc nhập "
+     "Ngày sản xuất; KHÔNG còn nhắc đơn giá +5% / tích thâm niên (người dùng tự cài — xác nhận 01/12/2026)",
+     "từ 4 giờ" in o and "Tháng cao điểm" in o and "ghi 0" in o and "Ngày sản xuất" in o and "5%" not in o
+     and "Tính thưởng thâm niên" not in o, o[-500:])
 
 print("\n-- kiem sua=1: ghi số của quy chế vào SX Settings --")
 r, o = chay(QC.kiem, sua=1)
@@ -151,12 +153,16 @@ kiem("ăn tối = 0 (vd để bên lương tự quy đổi) → công nhật cũ
      r["lech"] == ["AN_DEM"] and {d["khoa"]: d for d in r["tham_so"]}["AN_DEM"]["cong_nhat"] == 0, str(r["lech"]))
 SX.update(tien_an_ca=30000.0, tien_an_dem=15000.0, chuyen_can_du_cao_diem=500000.0, thang_cao_diem="12,1")
 r, o = chay(QC.kiem)
-kiem("chuyên cần đặc biệt / tháng cao điểm bị đổi khác quy chế → báo lệch từng ô", r["lech"] == ["CC_DU_CAO_DIEM",
-                                                                                            "THANG_CAO_DIEM"], str(r["lech"]))
+kiem("chuyên cần đặc biệt đổi khác quy chế → báo lệch; Tháng cao điểm là tháng NGƯỜI DÙNG CHỌN → chỉ hiện, không lệch",
+     r["lech"] == ["CC_DU_CAO_DIEM"] and "người dùng chọn" in o and "(chọn)" in o, str(r["lech"]))
 GHI.clear()
 r, o = chay(QC.kiem, sua=1)
-kiem("… sua=1 trả về 1.000.000 và \"11,12,1\"", GHI == [("chuyen_can_du_cao_diem", 1000000),
-                                                        ("thang_cao_diem", "11,12,1")], str(GHI))
+kiem("… sua=1 trả chuyên cần đặc biệt về 1.000.000, KHÔNG ghi đè tháng người dùng đã chọn (\"12,1\")",
+     GHI == [("chuyen_can_du_cao_diem", 1000000)] and SX["thang_cao_diem"] == "12,1", str(GHI))
+SX["thang_cao_diem"] = "0"
+r, o = chay(QC.kiem)
+kiem("… hết đợt ghi 0 → vẫn không báo lệch", not r["lech"], str(r["lech"]))
+SX["thang_cao_diem"] = "11, 12, 1"
 
 print("\n-- site không có app sx --")
 F.META_FIELDS.pop("SX Settings")
@@ -202,6 +208,42 @@ kiem("không có SX Settings → mặc định = quy chế: 30.000 / 15.000 / �
      (SD.FALLBACK["AN_CA"], SD.FALLBACK["AN_DEM"], SD.FALLBACK["GIO_AN_DEM"]) == (30000, 15000, 4)
      and SD.co_an_dem(4, SD.FALLBACK) and not SD.co_an_dem(3.5, SD.FALLBACK)
      and SD.co_an_dem(3.5, SD.tham_so_js()) and not SD.co_an_dem(3, SD.tham_so_js()))
+
+print("\n-- chuyên cần công nhật theo quy chế §2 (chủ xưởng xác nhận 01/12/2026) --")
+import calendar as _cal  # noqa: E402
+
+
+def cc_nhat(thang=11, nam=2026, ngay_sx=30, nghi=(), nua=(), ts=None):
+    """Chuyên cần của phiếu đi làm MỌI ngày trong tháng, trừ ngày `nghi` và ngày `nua` (½ công)."""
+    so = _cal.monthrange(nam, thang)[1]
+    rows = [dict(ngaycc=D(nam, thang, d), congngay=0.5 if d in nua else 1, themgio=0)
+            for d in range(1, so + 1) if d not in nghi]
+    p = phieu(ngay=f"{nam}-{thang:02d}-15", ngaysanxuat=ngay_sx, chamcong=rows)
+    SD.tinh_lai(p, ts or QCTS)
+    return p.get("chuyencan")
+
+
+# 11/2026: 30 ngày; Chủ nhật 1, 8, 15, 22, 29 + 24/11 (thứ Ba) tính như Chủ nhật; tháng cao điểm.
+kiem("xưởng chạy cả tháng 11, đi đủ → 1.000.000", cc_nhat() == 1_000_000, str(cc_nhat()))
+kiem("… nghỉ 1 ngày Chủ nhật (29/11) → 300.000 (Client Script cũ: 200.000)",
+     cc_nhat(nghi=(29,)) == 300_000 and cc_nhat(nghi=(29,), ts=SD.tham_so_js()) == 200_000, str(cc_nhat(nghi=(29,))))
+kiem("… nghỉ ngày tính như Chủ nhật (24/11) → 300.000", cc_nhat(nghi=(24,)) == 300_000)
+kiem("… nghỉ 1 ngày thường → 200.000; nghỉ Chủ nhật + ½ ngày thường → 200.000; nghỉ 2 Chủ nhật → 200.000",
+     (cc_nhat(nghi=(3,)), cc_nhat(nghi=(29,), nua=(3,)), cc_nhat(nghi=(22, 29))) == (200_000, 200_000, 200_000))
+kiem("… nghỉ 1 Chủ nhật + ½ Chủ nhật khác (thiếu 1,5 công, ngày thường đủ) → 200.000 — chỉ tha đúng 1 ngày",
+     cc_nhat(nghi=(29,), nua=(22,)) == 200_000, str(cc_nhat(nghi=(29,), nua=(22,))))
+kiem("… nghỉ ½ ngày thường → vẫn 1.000.000 (như cũ)", cc_nhat(nua=(3,)) == 1_000_000)
+kiem("tháng thường 10/2026 (31 ngày), xưởng chạy 31: đi đủ 300.000; nghỉ 1 Chủ nhật vẫn 300.000; nghỉ 1 ngày thường "
+     "200.000", (cc_nhat(10, ngay_sx=31), cc_nhat(10, ngay_sx=31, nghi=(25,)), cc_nhat(10, ngay_sx=31, nghi=(5,)))
+     == (300_000, 300_000, 200_000))
+kiem("xưởng chạy ≤ 29 ngày → không áp (nghỉ 1 Chủ nhật vẫn 200.000)", cc_nhat(ngay_sx=29, nghi=(29,)) == 200_000)
+kiem("đếm ngày như Chủ nhật: 11/2026 = 6; tháng hỏng → None",
+     SD.so_ngay_nhu_chu_nhat(11, 2026, SD.ngay_le_cua(QCTS)) == 6
+     and SD.so_ngay_nhu_chu_nhat(0, 2026, SD.ngay_le_cua(QCTS)) is None)
+if PL:
+    kiem("cùng quy tắc với lương khoán (sx D246): hàm đếm ngày của hai app ra cùng số trên 24 tháng",
+         all(SD.so_ngay_nhu_chu_nhat(m, y, SD.ngay_le_cua(QCTS)) == PL.so_ngay_he_so(m, y, PL._cau_hinh()["ngay_he_so"])
+             for y in (2026, 2027) for m in range(1, 13)))
 
 print("\n-- tinh_lai_thang: phiếu nháp cả công nhật + khoán --")
 F.bang("DocType").update({"SalaryDay": {"name": "SalaryDay", "module": "NS", "custom": 0}})
