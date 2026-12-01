@@ -3,7 +3,7 @@
 Lịch phiếu lương công nhật hiện tiền ước tính từng ngày (yêu cầu 30/11/2026). Sai là sai kiểu công nhân cầm máy cộng
 lại rồi thắc mắc — nên canh: Σ các ngày = luongngaycong + luonglamthem + anca mà tinh_lai (port y nguyên Client
 Script) tính, trên hàng trăm phiếu ngẫu nhiên phủ mọi nhánh: ngày thường / Chủ nhật / mùng 1/1, nửa công, làm thêm
-≤ 3 và > 3 giờ, ăn ca tối tại công ty, Bình Dương - HGC, HR-EMP-00035 (không ăn ca), HR-EMP-00045 (giờ / 8,5), dòng
+dưới / từ 4 giờ (quy chế 09/TB-HGC — và quy tắc cũ của Client Script: trên 3 giờ), ăn ca tối tại công ty, Bình Dương - HGC, HR-EMP-00035 (không ăn ca), HR-EMP-00045 (giờ / 8,5), dòng
 thiếu ngày, tham số SX Settings khác mặc định. Cộng thêm vài ca tính tay để đọc được.
 Chạy: python3 scripts/test-tienngay.py
 """
@@ -18,7 +18,7 @@ import fakefrappe as F  # noqa: E402
 
 F.cai()
 SD = F.nap("ns.salaryday")
-TS = SD.tham_so()                         # không có app sx → giá trị JS: ăn ca 20.000, ăn đêm 10.000, hệ số 1,2
+TS = SD.tham_so()                         # không có app sx → số của quy chế: ăn trưa 30.000, ăn tối 15.000, hệ số 1,2
 
 hong = 0
 
@@ -50,30 +50,36 @@ def ba_khoan(doc, ts=TS):
     return a.get("luongngaycong") or 0, a.get("luonglamthem") or 0, a.get("anca") or 0
 
 
-print("-- tính tay (lương cơ bản 6.500.000 → 1 công = 250.000; hệ số 1,2; ăn ca 20.000; ăn đêm 10.000) --")
+print("-- tính tay (lương cơ bản 6.500.000 → 1 công = 250.000; hệ số 1,2; quy chế 09/TB-HGC: ăn trưa 30.000, ăn tối "
+      "15.000 khi làm thêm từ 4 giờ) --")
 D = date
-kiem("ngày thường đủ công + 2 giờ làm thêm: 250.000 + 250.000 ÷ 8 × 2 × 1,2 + ăn ca = 345.000",
+kiem("ngày thường đủ công + 2 giờ làm thêm: 250.000 + 250.000 ÷ 8 × 2 × 1,2 + ăn trưa = 355.000",
      ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=2))
-     == {"luong": 250_000, "lam_them": 75_000, "an": 20_000, "tong": 345_000})
-kiem("Chủ nhật đủ công: 250.000 × 1,2 + ăn ca = 320.000", ngay1(dict(ngaycc=D(2026, 10, 4), congngay=1, themgio=0))
-     == {"luong": 300_000, "lam_them": 0, "an": 20_000, "tong": 320_000})
+     == {"luong": 250_000, "lam_them": 75_000, "an": 30_000, "tong": 355_000})
+kiem("Chủ nhật đủ công: 250.000 × 1,2 + ăn trưa = 330.000", ngay1(dict(ngaycc=D(2026, 10, 4), congngay=1, themgio=0))
+     == {"luong": 300_000, "lam_them": 0, "an": 30_000, "tong": 330_000})
 kiem("mùng 1/1 (Thứ 5) tính như Chủ nhật", ngay1(dict(ngaycc=D(2026, 1, 1), congngay=1, themgio=0), month=1)["tong"]
-     == 320_000)
-kiem("ngày lễ trong danh sách (24/11/2026 — thứ Ba) tính như Chủ nhật: 300.000 + ăn ca",
-     ngay1(dict(ngaycc=D(2026, 11, 24), congngay=1, themgio=0), month=11)["tong"] == 320_000)
-kiem("… theo quy tắc cũ của Client Script (chỉ 1/1) thì là ngày thường: 270.000",
+     == 330_000)
+kiem("ngày lễ trong danh sách (24/11/2026 — thứ Ba) tính như Chủ nhật: 300.000 + ăn trưa",
+     ngay1(dict(ngaycc=D(2026, 11, 24), congngay=1, themgio=0), month=11)["tong"] == 330_000)
+kiem("… theo quy tắc ngày lễ cũ của Client Script (chỉ 1/1) thì là ngày thường: 280.000",
      ngay1(dict(ngaycc=D(2026, 11, 24), congngay=1, themgio=0), dict(TS, NGAY_NHU_CHU_NHAT=SD.JS_NGAY_LE),
-           month=11)["tong"] == 270_000)
+           month=11)["tong"] == 280_000)
 kiem("nửa công: 125.000, KHÔNG ăn ca (ăn ca chỉ ngày đủ 1 công)",
      ngay1(dict(ngaycc=D(2026, 10, 3), congngay=0.5, themgio=0)) == {"luong": 125_000, "lam_them": 0, "an": 0,
                                                                     "tong": 125_000})
-kiem("làm thêm > 3 giờ: thêm ăn đêm (4 giờ → 150.000 + 20.000 + 10.000)",
-     ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=4))["tong"] == 430_000)
-kiem("… phiếu đánh dấu ăn ca tối tại công ty → không ăn đêm", ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=4),
-                                                                   ancatoi=1)["tong"] == 420_000)
+kiem("làm thêm từ 4 giờ: thêm ăn tối (4 giờ → 250.000 + 150.000 + 30.000 + 15.000 = 445.000)",
+     ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=4))["tong"] == 445_000)
+kiem("… làm thêm 3,5 giờ: CHƯA có ăn tối (quy chế §6 — Client Script cũ thì có: trên 3 giờ)",
+     ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=3.5))["an"] == 30_000
+     and SD.tien_tung_ngay(phieu([dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=3.5)]), SD.tham_so_js())["ngay"][0][
+         "an"] == 30_000 and SD.tien_tung_ngay(phieu([dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=3)]),
+                                               SD.tham_so_js())["ngay"][0]["an"] == 20_000)
+kiem("… phiếu đánh dấu ăn ca tối tại công ty → không ăn tối", ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=4),
+                                                                   ancatoi=1)["tong"] == 430_000)
 kiem("Bình Dương - HGC: không hệ số Chủ nhật / làm thêm (giờ ÷ 8), ăn ca theo công nguyên",
      ngay1(dict(ngaycc=D(2026, 10, 4), congngay=1.5, themgio=4), department="Bình Dương - HGC")
-     == {"luong": 375_000, "lam_them": 125_000, "an": 20_000, "tong": 520_000})
+     == {"luong": 375_000, "lam_them": 125_000, "an": 30_000, "tong": 530_000})
 kiem("HR-EMP-00035: không ăn ca (chép từ Client Script)", ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=4),
                                                                employee="HR-EMP-00035")["an"] == 0)
 kiem("HR-EMP-00045: giờ làm thêm chia 8,5 (8,5 giờ = 1 công × 1,2 = 300.000)",
@@ -88,7 +94,7 @@ kiem("chưa có lương cơ bản / không có dòng chấm công → None (khô
 t = SD.tien_tung_ngay(phieu([dict(ngaycc=D(2026, 10, 4), congngay=1, themgio=0)]))
 kiem("kèm đơn giá để màn hình ghi cách tính (1 công, hệ số, giờ chuẩn, ăn ca / ăn đêm)",
      (round(t["don_gia_cong"]), t["he_so_le"], t["gio_chuan"], t["an_ca"], t["an_dem"], t["binh_duong"])
-     == (250_000, 1.2, 8.0, 20_000, 10_000, False) and t["ngay"][0]["he_so"] is True, str(t))
+     == (250_000, 1.2, 8.0, 30_000, 15_000, False) and t["ngay"][0]["he_so"] is True and t["gio_an_dem"] == 4, str(t))
 
 print("\n-- Σ các ngày = đúng ba khoản tinh_lai tính, trên phiếu ngẫu nhiên --")
 rd = random.Random(20261130)
@@ -110,7 +116,8 @@ for bd, emp, ancatoi, thang1 in TO_HOP:        # Bình Dương × mã đặc bi�
         doc = phieu(rows, month=thang, year=nam, employee=emp, ancatoi=ancatoi,
                     department="Bình Dương - HGC" if bd else rd.choice(["Văn phòng - HGC", "Công khoán - HGC", None]),
                     luongcoban=rd.choice([5_200_000, 6_500_000, 7_150_000, 9_000_000]))
-        ts = rd.choice([TS, ts2, dict(TS, NGAY_NHU_CHU_NHAT=SD.JS_NGAY_LE), dict(ts2, NGAY_NHU_CHU_NHAT="27/07, 24/11/2026")])
+        ts = rd.choice([TS, ts2, SD.tham_so_js(), dict(TS, NGAY_NHU_CHU_NHAT=SD.JS_NGAY_LE),
+                        dict(ts2, NGAY_NHU_CHU_NHAT="27/07, 24/11/2026"), dict(ts2, AN_DEM_JS=1, GIO_AN_DEM=3)])
         lnc, llt, anca = ba_khoan(doc, ts)
         t = SD.tien_tung_ngay(doc, ts)
         ok = (len(t["ngay"]) == len(rows)

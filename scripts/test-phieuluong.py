@@ -174,18 +174,19 @@ kiem("trạng thái của phiếu (status) + đã duyệt", n["trang_thai"] == "
 kiem("ghi chú", n["ghi_chu"] == "Tăng ca kiểm kê")
 print("\n-- công nhật: tiền ước tính TỪNG NGÀY (yêu cầu 30/11/2026) --")
 tn = {x["ngay"]: x for x in n["ngay"]}
-kiem("mỗi ngày kèm tiền ước tính theo công thức tháng: 01/10 = 250.000 + làm thêm 2,5 giờ 93.750 + ăn ca 20.000",
+kiem("mỗi ngày kèm tiền ước tính theo công thức tháng: 01/10 = 250.000 + làm thêm 2,5 giờ 93.750 + ăn trưa 30.000 "
+     "(quy chế 09/TB-HGC; 2,5 giờ chưa có ăn tối)",
      (tn["2026-10-01"]["tien"], tn["2026-10-01"]["tien_cong"], tn["2026-10-01"]["tien_them"], tn["2026-10-01"]["tien_an"])
-     == (363_750, 250_000, 93_750, 20_000), str(tn["2026-10-01"]))
-kiem("… Chủ nhật 04/10 × 1,2 (300.000 + ăn ca); nửa công 02/10 = 125.000 không ăn ca; ngày 0 công = 0",
+     == (373_750, 250_000, 93_750, 30_000), str(tn["2026-10-01"]))
+kiem("… Chủ nhật 04/10 × 1,2 (300.000 + ăn trưa); nửa công 02/10 = 125.000 không ăn ca; ngày 0 công = 0",
      (tn["2026-10-04"]["tien"], tn["2026-10-04"]["he_so"], tn["2026-10-02"]["tien"], tn["2026-10-03"]["tien"])
-     == (320_000, True, 125_000, 0), str([tn[d]["tien"] for d in sorted(tn)]))
+     == (330_000, True, 125_000, 0), str([tn[d]["tien"] for d in sorted(tn)]))
 u = n["uoc_tinh"]
 kiem("phiếu ghi số KHÁC công thức (dữ liệu mẫu cố ý lệch) → khop=False, kèm cả hai con số để màn hình nói rõ",
-     (u["tong"], u["phieu"], u["khop"]) == (808_750, 6_930_000, False), str(u))
-kiem("… kèm đơn giá cho dòng 'cách ước tính' (1 công, 1 giờ làm thêm, ăn ca, ăn đêm, hệ số)",
-     (u["don_gia_cong"], u["gio_them"], u["an_ca"], u["an_dem"], u["he_so_le"], u["binh_duong"])
-     == (250_000, 37_500, 20_000, 10_000, 1.2, False), str(u))
+     (u["tong"], u["phieu"], u["khop"]) == (828_750, 6_930_000, False), str(u))
+kiem("… kèm đơn giá cho dòng 'cách ước tính' (1 công, 1 giờ làm thêm, ăn trưa, ăn tối + từ mấy giờ, hệ số)",
+     (u["don_gia_cong"], u["gio_them"], u["an_ca"], u["an_dem"], u["gio_an_dem"], u["he_so_le"], u["binh_duong"])
+     == (250_000, 37_500, 30_000, 15_000, 4, 1.2, False), str(u))
 SD = F.nap("ns.salaryday")
 F.them("SalaryDay", "PLC-KHOP", employee="HR-EMP-2", month=10, year=2026, docstatus=0, luongcoban=6_500_010,
        ngaysanxuat=26, chamcong=[dict(ngaycc=date(2026, 10, d), congngay=1, themgio=0) for d in (5, 6, 7)])
@@ -194,10 +195,10 @@ SD.tinh_lai(dk)
 F.bang("SalaryDay")["PLC-KHOP"].update({k: dk.get(k) for k in ("luongngaycong", "luonglamthem", "anca", "tongtien")})
 nk = PL.xem_nhat(F.get_doc("SalaryDay", "PLC-KHOP"))
 kiem("phiếu tính đúng công thức → khop=True (Σ các ngày = lương ngày công + làm thêm + ăn ca trên phiếu)",
-     nk["uoc_tinh"]["khop"] and nk["uoc_tinh"]["tong"] == nk["uoc_tinh"]["phieu"] == 810_001, str(nk["uoc_tinh"]))
+     nk["uoc_tinh"]["khop"] and nk["uoc_tinh"]["tong"] == nk["uoc_tinh"]["phieu"] == 840_001, str(nk["uoc_tinh"]))
 kiem("… 1 công lẻ đồng (6.500.010 ÷ 26 = 250.000,38): làm tròn từng ngày mà CỘNG TAY các ngày vẫn ra đúng tổng "
-     "(làm tròn từng ngày riêng lẻ ra 810.000 — hụt 1 đồng)",
-     [x["tien"] for x in nk["ngay"]] == [270_001, 270_000, 270_000] and sum(x["tien"] for x in nk["ngay"])
+     "(làm tròn từng ngày riêng lẻ ra 840.000 — hụt 1 đồng)",
+     [x["tien"] for x in nk["ngay"]] == [280_001, 280_000, 280_000] and sum(x["tien"] for x in nk["ngay"])
      == nk["uoc_tinh"]["tong"], str([x["tien"] for x in nk["ngay"]]))
 F.bang("SalaryDay")["PLC-KHOP"]["luongcoban"] = 0
 n0 = PL.xem_nhat(F.get_doc("SalaryDay", "PLC-KHOP"))

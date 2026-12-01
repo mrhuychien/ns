@@ -24,6 +24,7 @@ chay python3 scripts/test-phieuluong.py
 chay python3 scripts/test-tienngay.py
 chay python3 scripts/test-p1.py
 chay python3 scripts/test-xuat.py
+chay python3 scripts/test-quyche.py
 chay python3 scripts/test-salaryday-doctype.py
 chay python3 scripts/test-congnhan.py
 chay python3 scripts/test-taikhoan.py

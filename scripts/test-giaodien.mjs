@@ -283,7 +283,7 @@ try {
         kiem('… chấm công KHỚP công thức → "Cộng các ngày 6.930.000 đ = … trên phiếu ✓"',
             gon(await p.textContent('#cn-phieu .ns-pl-lich-tong.ns-pl-khop')) === 'Cộng các ngày: 6.930.000 đ = lương ngày công + làm thêm + ăn ca trên phiếu ✓');
         kiem('… dưới bảng chấm công: cách ước tính theo đơn giá của chính phiếu',
-            gon(await p.textContent('#cn-phieu .ns-pl-cc + .ns-pl-lich-chu')) === 'Cách ước tính: 1 công = 250.000 đ (lương cơ bản ÷ 26) · Chủ nhật, mùng 1/1 × 1,2 · 1 giờ làm thêm = 37.500 đ · ăn ca 20.000 đ ngày đủ 1 công · ăn đêm 10.000 đ khi làm thêm trên 3 giờ.');
+            gon(await p.textContent('#cn-phieu .ns-pl-cc + .ns-pl-lich-chu')) === 'Cách ước tính: 1 công = 250.000 đ (lương cơ bản ÷ 26) · Chủ nhật, ngày lễ × 1,2 · 1 giờ làm thêm = 37.500 đ · ăn ca 20.000 đ ngày đủ 1 công · ăn tối 10.000 đ khi làm thêm từ 4 giờ.');
         await p.click('#cn-phieu [data-pl-den="2026-10-05"]');
         await choCuonXong(p);
         const t5 = await p.evaluate(() => {

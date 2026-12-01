@@ -173,7 +173,7 @@ SD.tinh_lai(mau)
 kiem("validate của SalaryDay tính đủ như công thức (tháng / năm, công, tiền, khấu trừ, thực nhận)",
      all(p.get(k) == mau.get(k) for k in ("month", "year", "congngay", "luongngaycong", "anca", "tongtien",
                                           "tongkhautru", "luongthucnhan"))
-     and (p.get("month"), p.get("luongngaycong"), p.get("luongthucnhan")) == (11, 750_000, 750_000 + 60_000 - 525_000),
+     and (p.get("month"), p.get("luongngaycong"), p.get("luongthucnhan")) == (11, 750_000, 750_000 + 90_000 - 525_000),
      str({k: p.get(k) for k in ("month", "luongngaycong", "luongthucnhan")}))
 x = phieu(CT.SalaryDay, chamcong=[dict(ngaycc="ngày-hỏng", congngay=1, themgio=0)], luongthucnhan=111)
 try:

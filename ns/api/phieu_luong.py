@@ -235,7 +235,7 @@ def xem_nhat(p):
         "tong": round(tn["tong"]), "phieu": round(ba_khoan), "khop": abs(tn["tong"] - ba_khoan) < 2,
         "don_gia_cong": round(tn["don_gia_cong"]), "he_so_le": tn["he_so_le"], "gio_chuan": tn["gio_chuan"],
         "gio_them": round(tn["don_gia_cong"] / tn["gio_chuan"] * tn["he_so_le"]), "an_ca": tn["an_ca"],
-        "an_dem": tn["an_dem"], "binh_duong": tn["binh_duong"],
+        "an_dem": tn["an_dem"], "binh_duong": tn["binh_duong"], "gio_an_dem": tn.get("gio_an_dem") or 4,
     }
     du_phong = _o_ly_do(p, "bangghiloiphat") if p.get("bangghiloiphat") else []
     return {

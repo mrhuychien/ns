@@ -22,6 +22,12 @@ JS chỉ coi Chủ nhật + mùng 1/1 (gõ cứng) là ngày làm thêm (công �
 SX Settings → "Ngày tính như Chủ nhật" — CÙNG danh sách lương khoán dùng (sx D241; mặc định 01/01, 27/07, 24/11; dd/mm =
 mọi năm, dd/mm/yyyy = riêng năm). Ngày đó tính đúng như một ngày Chủ nhật ở mọi chỗ của công thức. doi_chieu (kiểm port)
 vẫn so theo quy tắc của JS (chỉ 1/1) để không lẫn hai chuyện.
+
+═══ QUY CHẾ LƯƠNG 09/TB-HGC (02/11/2026, áp dụng từ 01/11/2026) — ns/quy_che.py đối chiếu từng mục ═══
+Client Script gõ cứng ăn ca 20.000 / ăn đêm 10.000 và "làm thêm TRÊN 3 giờ có ăn đêm" (quy chế cũ). Quy chế mới: ăn trưa
+30.000, ăn tối 15.000 (§5), ăn tối khi làm thêm TỪ 4 GIỜ trở lên (§6). Máy chủ: tiền ăn đọc SX Settings (thiếu thì
+FALLBACK = số của quy chế), ngưỡng ăn tối GIO_AN_DEM = 4 (so ≥). Số của JS giữ ở JS — chỉ để kiểm port (doi_chieu,
+scripts/test-p1.py chạy máy chủ ở chế độ JS: tham_so_js()).
 """
 import math
 import re
@@ -30,21 +36,28 @@ from datetime import date
 import frappe
 from frappe.utils import cint, flt, getdate
 
+# Mặc định khi SX Settings không có ô / để trống — theo QUY CHẾ 09/TB-HGC (áp dụng 01/11/2026; ns/quy_che.py)
 FALLBACK = {
-    "AN_CA": 20000,
-    "AN_DEM": 10000,
-    "HE_SO_LE": 1.2,
-    "CC_DAT": 200000,
-    "CC_DU": 300000,
-    "CC_DU_CAO_DIEM": 1000000,
-    "CHUAN": 22,
-    "HO_TRO_NGAY": 70000,
-    "TY_LE": 0.05,
+    "AN_CA": 30000,          # §5 ăn trưa 30.000 / người
+    "AN_DEM": 15000,         # §5 ăn tối 15.000 / người · §6 làm thêm từ 4 giờ: ăn ca 15.000
+    "HE_SO_LE": 1.2,         # §6 làm Chủ nhật, làm thêm giờ: cộng 20% lương cơ bản
+    "CC_DAT": 200000,        # §2 đủ 26 ngày / xưởng chạy < 26 ngày mà đi đủ 100%
+    "CC_DU": 300000,         # §2 xưởng chạy cả tháng, đi đủ 100%
+    "CC_DU_CAO_DIEM": 1000000,   # §2 đặc biệt 11/2026, 12/2026, 1/2027: đi đủ 100% cả Chủ nhật
+    "CHUAN": 22,             # §4 công ty không đảm bảo đủ 22 ngày công
+    "HO_TRO_NGAY": 70000,    # §4 … mỗi ngày hỗ trợ 70.000
+    "TY_LE": 0.05,           # §3 thâm niên 5% lương ngày công
     "THANG_CAO_DIEM": "11,12,1",
     # Không có trong JS (JS gõ cứng mùng 1/1) — danh sách chung với lương khoán, xem docstring đầu tệp
     "NGAY_NHU_CHU_NHAT": "01/01, 27/07, 24/11",
+    "GIO_AN_DEM": 4,         # §6 "từ 4 giờ trở lên" — làm thêm ≥ 4 giờ trong ngày thì có ăn tối
 }
-JS_NGAY_LE = "01/01"          # quy tắc của Client Script: ngoài Chủ nhật chỉ có mùng 1/1
+# Số + quy tắc GÕ CỨNG trong Client Script `SalaryDay` (trước quy chế 09/TB-HGC) — CHỈ để kiểm port (doi_chieu,
+# scripts/test-p1.py so với chính JS của site). Lương thật tính theo tham_so().
+JS = dict(FALLBACK, AN_CA=20000, AN_DEM=10000,
+          NGAY_NHU_CHU_NHAT="01/01",          # ngoài Chủ nhật chỉ có mùng 1/1
+          GIO_AN_DEM=3, AN_DEM_JS=1)          # ăn đêm khi làm thêm TRÊN 3 giờ (so >, không phải ≥)
+JS_NGAY_LE = JS["NGAY_NHU_CHU_NHAT"]
 CHU = ("THANG_CAO_DIEM", "NGAY_NHU_CHU_NHAT")      # tham số dạng chữ (không ép số)
 MAP_SX = {
     "AN_CA": "tien_an_ca",
@@ -67,7 +80,8 @@ FIELD_THAM_NIEN = ["thuongthamnien", "tongtien", "luongthucnhan"]
 
 
 def tham_so():
-    """Đọc SX Settings qua sx.utils.get_settings(); thiếu app sx / thiếu field → fallback (giá trị JS)."""
+    """Đọc SX Settings qua sx.utils.get_settings(); thiếu app sx / thiếu field → FALLBACK (số của quy chế 09/TB-HGC).
+    Ngưỡng ăn tối GIO_AN_DEM không có ô ở SX Settings → luôn theo quy chế (≥ 4 giờ)."""
     out = dict(FALLBACK)
     try:
         from sx.utils import get_settings  # type: ignore
@@ -84,6 +98,18 @@ def tham_so():
         if k not in CHU:
             out[k] = flt(out[k])
     return out
+
+
+def tham_so_js():
+    """Đúng số + quy tắc của Client Script (JS) — chỉ để kiểm port: doi_chieu, scripts/test-p1.py."""
+    return {k: (v if k in CHU else flt(v)) for k, v in JS.items()}
+
+
+def co_an_dem(them, ts):
+    """Làm thêm `them` giờ trong ngày thì có ăn tối không. Quy chế §6: TỪ GIO_AN_DEM (4) giờ trở lên. Chế độ JS
+    (tham_so_js, AN_DEM_JS): TRÊN 3 giờ — 3,5 giờ có ăn đêm theo JS, không có theo quy chế."""
+    gio = flt(ts.get("GIO_AN_DEM") or FALLBACK["GIO_AN_DEM"])
+    return them > gio if cint(ts.get("AN_DEM_JS")) else them >= gio
 
 
 def _doc_ngay_le_ns(chuoi):
@@ -129,14 +155,20 @@ def la_ngay_nhu_chu_nhat(dd, ngay_le):
     return (dd.day, dd.month) in hang_nam or dd in rieng
 
 
+def _quy_tac_an_dem(ts):
+    return f"{'>' if cint(ts.get('AN_DEM_JS')) else '≥'} {flt(ts.get('GIO_AN_DEM') or FALLBACK['GIO_AN_DEM']):g} giờ"
+
+
 def tham_so_khac_js(ts=None):
-    """Tham số đang dùng KHÁC giá trị gõ cứng trong Client Script (FALLBACK) — vd ai đó đổi tiền ăn ca ở SX Settings
-    cho lương khoán thì lương công nhật tính phía máy chủ cũng đổi theo. [(khoá, đang dùng, JS)]; rỗng = y như JS."""
+    """Tham số đang dùng KHÁC số / quy tắc gõ cứng trong Client Script (JS) — vd tiền ăn theo quy chế 09/TB-HGC, ngày
+    lễ thêm ở SX Settings: máy chủ tính khác Client Script cũ đúng ở các chỗ này. [(khoá, đang dùng, JS)]; rỗng = y như
+    JS."""
     ts = ts or tham_so()
-    js = {k: (v if k in CHU else flt(v)) for k, v in FALLBACK.items()}
-    js["NGAY_NHU_CHU_NHAT"] = JS_NGAY_LE
+    js = tham_so_js()
     out = []
     for k, v in ts.items():
+        if k in ("GIO_AN_DEM", "AN_DEM_JS"):
+            continue
         if k == "THANG_CAO_DIEM":
             if _thang_cao_diem(ts) != _thang_cao_diem(js):
                 out.append((k, v, js[k]))
@@ -145,6 +177,8 @@ def tham_so_khac_js(ts=None):
                 out.append((k, v, js[k]))
         elif abs(flt(v) - js[k]) > 1e-9:
             out.append((k, v, js[k]))
+    if _quy_tac_an_dem(ts) != _quy_tac_an_dem(js):
+        out.append(("GIO_AN_DEM", _quy_tac_an_dem(ts), _quy_tac_an_dem(js)))
     return out
 
 
@@ -213,7 +247,7 @@ def tinh_lai(doc, ts=None):
         lamthemgio += them
         if cong == 1:
             anchinh += 1
-        if them > 3:
+        if co_an_dem(them, ts):      # quy chế §6: làm thêm từ 4 giờ (JS cũ: trên 3 giờ)
             anthem += 1
     tienphat = 0.0
     for p in phat:
@@ -333,7 +367,7 @@ def tien_tung_ngay(doc, ts=None):
         else:
             luong = don_gia * cong * (HE_SO_LE if (cn or le) else 1)
             lam_them = don_gia * them / gio_chuan * HE_SO_LE
-            an = (AN_CA if cong == 1 else 0.0) + (an_dem if them > 3 else 0.0)
+            an = (AN_CA if cong == 1 else 0.0) + (an_dem if co_an_dem(them, ts) else 0.0)
         if khong_an:
             an = 0.0
         ngay.append({"luong": luong, "lam_them": lam_them, "an": an, "tong": luong + lam_them + an,
@@ -342,6 +376,7 @@ def tien_tung_ngay(doc, ts=None):
         "ngay": ngay, "don_gia_cong": don_gia, "gio_chuan": 8.0 if binh_duong else gio_chuan,
         "he_so_le": 1.0 if binh_duong else HE_SO_LE, "an_ca": 0.0 if khong_an else AN_CA,
         "an_dem": 0.0 if (khong_an or binh_duong) else an_dem, "binh_duong": binh_duong,
+        "gio_an_dem": flt(ts.get("GIO_AN_DEM") or FALLBACK["GIO_AN_DEM"]),
         "tong": sum(x["tong"] for x in ngay),
     }
 
@@ -386,10 +421,11 @@ def doi_chieu(thang, nam, in_bang=True):
     Với mọi SalaryDay docstatus=1 của tháng: chạy tinh_lai trên bản trong bộ nhớ (không save),
     so từng field tiền, in bảng lệch. Phiếu tinhthuongthamnien=1 chỉ lệch đúng phần thâm niên
     được liệt kê riêng để mrhuychien kiểm.
-    Kiểm PORT nên so theo đúng quy tắc của Client Script: ngoài Chủ nhật chỉ mùng 1/1 (JS_NGAY_LE) — ngày lễ thêm từ
-    30/11/2026 (SX Settings → Ngày tính như Chủ nhật) là đổi có chủ đích, không tính là lệch."""
+    Kiểm PORT nên so theo đúng số + quy tắc của Client Script (tham_so_js: ngoài Chủ nhật chỉ mùng 1/1, ăn ca 20.000 /
+    ăn đêm 10.000, ăn đêm khi làm thêm trên 3 giờ) — ngày lễ thêm (30/11/2026) và quy chế 09/TB-HGC là đổi có chủ đích,
+    không tính là lệch; in riêng ở cuối (tham_so_khac_js)."""
     thang, nam = cint(thang), cint(nam)
-    ts = dict(tham_so(), NGAY_NHU_CHU_NHAT=JS_NGAY_LE)
+    ts = tham_so_js()
     names = frappe.get_all("SalaryDay", filters={"docstatus": 1, "month": thang, "year": nam}, pluck="name",
                            order_by="employee asc", limit_page_length=0)
     lech, lech_tham_nien, khop = [], [], 0
@@ -420,14 +456,12 @@ def doi_chieu(thang, nam, in_bang=True):
             for r in ds:
                 for f, a, b, d in r["diff"]:
                     print(f"{r['name']:22s} {r['employee'] or '':14s} {f:16s} {a:16,.2f} {b:16,.2f} {d:14,.2f}")
-        print("\nTham số dùng:", {k: v for k, v in ts.items()})
-        for k, v, js in tham_so_khac_js(ts):
-            print(f"⚠ {k} = {v} — KHÁC Client Script ({js}): SX Settings đang đặt khác số gõ cứng trong JS")
-        le = tham_so().get("NGAY_NHU_CHU_NHAT")
-        print(f"(Đối chiếu theo quy tắc JS: ngày tính như Chủ nhật = Chủ nhật + {JS_NGAY_LE}. Bật P1 thì máy chủ tính "
-              f"Chủ nhật + {le} — SX Settings → Ngày tính như Chủ nhật.)")
+        print(f"\n(Đối chiếu theo quy tắc JS: ngày tính như Chủ nhật = Chủ nhật + {JS_NGAY_LE}, ăn ca "
+              f"{ts['AN_CA']:,.0f} / ăn đêm {ts['AN_DEM']:,.0f}, ăn đêm khi làm thêm {_quy_tac_an_dem(ts)}.)")
+        for k, v, js in tham_so_khac_js(tham_so()):
+            print(f"Máy chủ tính KHÁC Client Script: {k} = {v} (JS: {js}) — SX Settings / quy chế 09/TB-HGC")
     return {"thang": thang, "nam": nam, "so_phieu": len(names), "khop": khop, "lech": lech, "lech_tham_nien": lech_tham_nien,
-            "tham_so": ts, "tham_so_khac_js": tham_so_khac_js(ts)}
+            "tham_so": ts, "tham_so_khac_js": tham_so_khac_js(tham_so())}
 
 
 def tinh_lai_nhap(thang, nam, luu=0, in_bang=True):

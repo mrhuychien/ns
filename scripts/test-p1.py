@@ -9,7 +9,9 @@ cùng phiếu: hàng nghìn phiếu ngẫu nhiên phủ mọi nhánh — Chủ n
 (qua năm), phạt, bảng chấm công trống.
 Khác biệt có chủ đích: (1) SPEC §7 — thâm niên mà THIẾU phiếu tháng trước: JS ra NaN, máy chủ coi tháng thiếu là 0
 công; (2) yêu cầu 30/11/2026 — ngày lễ trong SX Settings → "Ngày tính như Chủ nhật" (mặc định 01/01, 27/07, 24/11) tính
-như Chủ nhật, JS chỉ có 1/1. Phần so với JS chạy máy chủ theo quy tắc của JS (chỉ 1/1); phần ngày lễ kiểm riêng.
+như Chủ nhật, JS chỉ có 1/1; (3) quy chế 09/TB-HGC — ăn trưa 30.000 / tối 15.000, ăn tối khi làm thêm TỪ 4 giờ (JS:
+20.000 / 10.000, trên 3 giờ; scripts/test-quyche.py). Phần so với JS chạy máy chủ ở chế độ JS (tham_so_js); phần khác
+kiểm riêng.
 Cùng file: lệnh tinh_lai_nhap (tính lại phiếu nháp một lượt lúc bật P1), cảnh báo tham số SX Settings khác JS, hàm đọc
 ô ngày lễ của ns khớp hàm của app sx (D241).
 Chạy: python3 scripts/test-p1.py   (không có Node → BỎ QUA phần so với JS, vẫn chạy phần còn lại)
@@ -27,8 +29,8 @@ import fakefrappe as F  # noqa: E402
 
 F.cai()
 SD = F.nap("ns.salaryday")
-TS = SD.tham_so()                         # không có app sx → số gõ cứng trong Client Script + ngày lễ mặc định
-TS_JS = dict(TS, NGAY_NHU_CHU_NHAT=SD.JS_NGAY_LE)  # đúng quy tắc của Client Script: ngoài Chủ nhật chỉ 1/1
+TS = SD.tham_so()                         # không có app sx → số của quy chế 09/TB-HGC + ngày lễ mặc định
+TS_JS = SD.tham_so_js()                   # đúng số + quy tắc của Client Script (kiểm port): 20.000 / 10.000, chỉ 1/1, > 3 giờ
 GOC = os.path.dirname(os.path.abspath(__file__))
 
 hong = 0
@@ -127,14 +129,17 @@ def lech(doc, js):
     return out
 
 
-print("-- tham số: không có SX Settings → số gõ cứng trong Client Script + ngày lễ mặc định --")
-kiem("ăn ca 20.000 · ăn đêm 10.000 · hệ số 1,2 · chuyên cần 200.000 / 300.000 / 1.000.000 · chuẩn 22 · hỗ trợ 70.000 "
-     "· thâm niên 5% · tháng cao điểm 11, 12, 1",
-     (TS["AN_CA"], TS["AN_DEM"], TS["HE_SO_LE"], TS["CC_DAT"], TS["CC_DU"], TS["CC_DU_CAO_DIEM"], TS["CHUAN"],
-      TS["HO_TRO_NGAY"], TS["TY_LE"], SD._thang_cao_diem(TS)) == (20_000, 10_000, 1.2, 200_000, 300_000, 1_000_000, 22,
-                                                                  70_000, 0.05, {11, 12, 1}), str(TS))
-kiem("… khác JS ĐÚNG một chỗ có chủ đích: ngày tính như Chủ nhật 01/01, 27/07, 24/11 (JS chỉ 01/01)",
-     SD.tham_so_khac_js(TS) == [("NGAY_NHU_CHU_NHAT", "01/01, 27/07, 24/11", "01/01")] and SD.tham_so_khac_js(TS_JS) == [],
+print("-- tham số: không có SX Settings → số của quy chế 09/TB-HGC + ngày lễ mặc định --")
+kiem("ăn trưa 30.000 · ăn tối 15.000 (làm thêm từ 4 giờ) · hệ số 1,2 · chuyên cần 200.000 / 300.000 / 1.000.000 · "
+     "chuẩn 22 · hỗ trợ 70.000 · thâm niên 5% · tháng cao điểm 11, 12, 1",
+     (TS["AN_CA"], TS["AN_DEM"], TS["GIO_AN_DEM"], TS["HE_SO_LE"], TS["CC_DAT"], TS["CC_DU"], TS["CC_DU_CAO_DIEM"],
+      TS["CHUAN"], TS["HO_TRO_NGAY"], TS["TY_LE"], SD._thang_cao_diem(TS))
+     == (30_000, 15_000, 4, 1.2, 200_000, 300_000, 1_000_000, 22, 70_000, 0.05, {11, 12, 1}), str(TS))
+kiem("… khác JS đúng các chỗ có chủ đích: tiền ăn + ngưỡng ăn tối theo quy chế, ngày tính như Chủ nhật 01/01, 27/07, "
+     "24/11 (JS chỉ 01/01); chế độ JS thì không khác gì",
+     SD.tham_so_khac_js(TS) == [("AN_CA", 30_000.0, 20_000.0), ("AN_DEM", 15_000.0, 10_000.0),
+                                ("NGAY_NHU_CHU_NHAT", "01/01, 27/07, 24/11", "01/01"),
+                                ("GIO_AN_DEM", "≥ 4 giờ", "> 3 giờ")] and SD.tham_so_khac_js(TS_JS) == [],
      str(SD.tham_so_khac_js(TS)))
 kiem("SX Settings đặt khác JS (vd ăn ca 25.000 cho lương khoán) → đối chiếu cảnh báo rõ khoá + hai số",
      SD.tham_so_khac_js(dict(TS_JS, AN_CA=25_000.0, THANG_CAO_DIEM="12,1")) == [("AN_CA", 25_000.0, 20_000.0),
@@ -239,10 +244,11 @@ for m in mau:                                  # dồn về tháng 7 / 11 cho c�
         m["doc"]["ngay"] = date(nam, th, 15).isoformat()
 co_le = [m for m in mau if co_lam_ngay_le(m)]
 khong_le = [m for m in mau if not co_lam_ngay_le(m)]
+TS_LE = dict(TS_JS, NGAY_NHU_CHU_NHAT=SD.FALLBACK["NGAY_NHU_CHU_NHAT"])   # số JS, CHỈ đổi danh sách ngày lễ
 kiem("phiếu KHÔNG đi làm 24/11 / 27/7: tính theo ngày lễ mới ra y như quy tắc cũ (của JS)",
-     all(not lech(tinh_server(m, TS).as_dict(), tinh_server(m).as_dict()) for m in khong_le), str(len(khong_le)))
+     all(not lech(tinh_server(m, TS_LE).as_dict(), tinh_server(m).as_dict()) for m in khong_le), str(len(khong_le)))
 doi = [m for m in co_le if m["doc"]["department"] != "Bình Dương - HGC"
-       and lech(tinh_server(m, TS).as_dict(), tinh_server(m).as_dict())]
+       and lech(tinh_server(m, TS_LE).as_dict(), tinh_server(m).as_dict())]
 kiem("phiếu CÓ đi làm ngày lễ (ngoài Bình Dương): số đổi theo", len(co_le) >= 50 and len(doi) >= 0.6 * len(
     [m for m in co_le if m["doc"]["department"] != "Bình Dương - HGC"]), f"{len(co_le)} / {len(doi)}")
 ngay_le = {"doc": {"name": "LE", "employee": "HR-EMP-1", "ngay": "2026-11-25", "department": "Văn phòng - HGC",
@@ -261,7 +267,7 @@ kiem("24/11/2026 (thứ Ba) đi làm 1 công + 2 giờ: tính như Chủ nhật 
 bd = json.loads(json.dumps(ngay_le))
 bd["doc"]["department"] = "Bình Dương - HGC"
 kiem("Bình Dương - HGC: Chủ nhật vốn không có hệ số → ngày lễ cũng không đổi tiền",
-     not lech(tinh_server(bd, TS).as_dict(), tinh_server(bd).as_dict()))
+     not lech(tinh_server(bd, TS_LE).as_dict(), tinh_server(bd).as_dict()))
 rieng = dict(TS, NGAY_NHU_CHU_NHAT="01/01, 17/02/2026")
 tet = json.loads(json.dumps(ngay_le))
 tet["doc"]["chamcong"] = [{"ngaycc": "2026-02-17", "congngay": 1, "themgio": 0}]
@@ -274,8 +280,8 @@ kiem("ghi riêng năm (17/02/2026 — Tết): chỉ năm 2026 tính như Chủ n
 kiem("danh sách để trống / chỉ khoảng trắng ở SX Settings → mặc định 01/01, 27/07, 24/11",
      SD.ngay_le_cua(dict(TS, NGAY_NHU_CHU_NHAT=""))[:2] == SD.doc_ngay_le("01/01, 27/07, 24/11")[:2])
 t = SD.tien_tung_ngay(F.Document("SalaryDay", json.loads(json.dumps(ngay_le["doc"]))), TS)
-kiem("tiền ước tính từng ngày cùng quy tắc: 24/11 = 300.000 + 75.000 + ăn ca, đánh dấu hệ số",
-     (round(t["ngay"][1]["tong"]), t["ngay"][1]["he_so"], t["ngay"][0]["he_so"]) == (395_000, True, False), str(t["ngay"]))
+kiem("tiền ước tính từng ngày cùng quy tắc: 24/11 = 300.000 + 75.000 + ăn trưa 30.000, đánh dấu hệ số",
+     (round(t["ngay"][1]["tong"]), t["ngay"][1]["he_so"], t["ngay"][0]["he_so"]) == (405_000, True, False), str(t["ngay"]))
 
 SX_PL = os.path.join(GOC, "..", "..", "sx", "sx", "sx", "doctype", "sx_phieu_luong", "sx_phieu_luong.py")
 if not os.path.exists(SX_PL):
@@ -329,7 +335,7 @@ def nhap(ten, **kw):
 
 
 nhap("CU")                                              # tiền tính tới 4 ngày, bảng đã có 5 ngày (/chamcong2 ghi thêm)
-nhap("DUNG", luongngaycong=1_250_000, anca=100_000, tongtien=1_350_000, luongthucnhan=1_350_000)   # đã đúng
+nhap("DUNG", luongngaycong=1_250_000, anca=150_000, tongtien=1_400_000, luongthucnhan=1_400_000)   # đã đúng
 nhap("DUYET", docstatus=1)                              # đã duyệt — không đụng
 nhap("THANG10", month=10, ngay="2026-10-15", chamcong=[dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=0)])
 nhap("HONG")
@@ -347,9 +353,9 @@ r = SD.tinh_lai_nhap(11, 2026, in_bang=False)
 kiem("xem trước (mặc định): liệt kê phiếu sẽ đổi + ô đổi, KHÔNG ghi gì",
      [x["name"] for x in r["doi"]] == ["CU", "HONG"] and not r["da_luu"] and r["khong_doi"] == 1
      and F.bang("SalaryDay")["CU"]["tongtien"] == 1_080_000, str([x["name"] for x in r["doi"]]))
-kiem("… ô đổi đúng: lương ngày công 1.000.000 → 1.250.000, ăn ca 80.000 → 100.000",
+kiem("… ô đổi đúng: lương ngày công 1.000.000 → 1.250.000, ăn ca 80.000 → 150.000 (5 ngày × 30.000 — quy chế)",
      ("luongngaycong", 1_000_000, 1_250_000, 250_000) in r["doi"][0]["diff"]
-     and ("anca", 80_000, 100_000, 20_000) in r["doi"][0]["diff"], str(r["doi"][0]["diff"]))
+     and ("anca", 80_000, 150_000, 70_000) in r["doi"][0]["diff"], str(r["doi"][0]["diff"]))
 r = SD.tinh_lai_nhap(11, 2026, luu=1, in_bang=False)
 kiem("lưu thật khi máy chủ CHƯA tính (chưa migrate, P1 cũ chưa bật) → từ chối, không ghi gì, chỉ cách migrate",
      "chưa migrate" in r.get("loi_chung", "") and "migrate" in r.get("loi_chung", "").split("—")[-1]
@@ -357,9 +363,9 @@ kiem("lưu thật khi máy chủ CHƯA tính (chưa migrate, P1 cũ chưa bật)
 F.CONF["ns_tinh_lai_salaryday"] = 1
 r = SD.tinh_lai_nhap(11, 2026, luu=1, in_bang=False)
 cu = F.bang("SalaryDay")["CU"]
-kiem("P1 bật + lưu: phiếu nháp được tính lại và LƯU (tổng tiền 1.350.000)",
+kiem("P1 bật + lưu: phiếu nháp được tính lại và LƯU (tổng tiền 1.400.000)",
      r["da_luu"] and (cu["luongngaycong"], cu["anca"], cu["tongtien"], cu["luongthucnhan"])
-     == (1_250_000, 100_000, 1_350_000, 1_350_000), str({k: cu[k] for k in ("luongngaycong", "anca", "tongtien")}))
+     == (1_250_000, 150_000, 1_400_000, 1_400_000), str({k: cu[k] for k in ("luongngaycong", "anca", "tongtien")}))
 kiem("… phiếu đã duyệt / tháng khác không đụng", F.bang("SalaryDay")["DUYET"]["tongtien"] == 1_080_000
      and F.bang("SalaryDay")["THANG10"]["tongtien"] == 1_080_000)
 kiem("… phiếu lỗi khi lưu: in ra, các phiếu khác vẫn lưu", [x["name"] for x in r["loi"]] == ["HONG"]

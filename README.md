@@ -77,6 +77,7 @@ ns/
     su_kien.py · lich_su.py · cong_luong.py · luong.py · viec.py · bo_sung.py
   events/employee.py       đồng bộ ns_dong_bhxh ← custom_bảo_hiểm; sự kiện tự động (khoa_tu_dong idempotent)
   salaryday.py             P1: tinh_lai (port y nguyên Client Script) · validate_hook · doi_chieu
+  quy_che.py               quy chế lương 09/TB-HGC: kiem (tham số site ↔ quy chế, sua=1 ghi SX Settings) · tinh_lai_thang (công nhật + khoán)
   setup/backfill.py        §3.5
   setup/install.py         dam_bao_role: tạo role NS Cong Nhan nếu thiếu (after_install / after_migrate)
   ns/doctype/ns_giay_to    bảng con Giấy tờ (Employee.ns_giay_to)
@@ -149,10 +150,11 @@ không lệch. Thử phá 13/13. Client Script trên site đổi thì chép lạ
 
 `doi_chieu` (kiểm port trước khi bật) so theo **quy tắc của JS** (chỉ 1/1) để ngày lễ mới không bị báo là lệch port.
 
-**Tham số**: hằng số đọc từ `SX Settings` (cùng chỗ lương khoán) với giá trị mặc định = số gõ cứng trong JS (ăn ca
-20.000, ăn đêm 10.000, hệ số 1,2, chuyên cần 200.000 / 300.000 / 1.000.000, chuẩn 22, hỗ trợ 70.000, thâm niên 5%, cao
-điểm 11, 12, 1). Ai đổi SX Settings cho lương khoán thì công nhật tính ở máy chủ đổi theo — `doi_chieu` in dòng
-`⚠ … KHÁC Client Script` nếu có.
+**Tham số**: hằng số đọc từ `SX Settings` (cùng chỗ lương khoán); ô trống thì dùng số của **quy chế 09/TB-HGC** (mục
+dưới: ăn trưa 30.000, ăn tối 15.000, hệ số 1,2, chuyên cần 200.000 / 300.000 / 1.000.000, chuẩn 22, hỗ trợ 70.000, thâm
+niên 5%, cao điểm 11, 12, 1). Số gõ cứng trong JS (ăn ca 20.000, ăn đêm 10.000, ăn đêm khi làm thêm TRÊN 3 giờ) giữ ở
+`ns.salaryday.JS` chỉ để kiểm port: `doi_chieu` và scripts/test-p1.py chạy máy chủ ở chế độ JS (`tham_so_js()`), rồi in
+các chỗ máy chủ tính khác Client Script cũ.
 
 **Quy trình bật** (một lần):
 
@@ -327,6 +329,43 @@ tiền không cần bấm Lưu. `scripts/test-salaryday-doctype.py` canh: tệp 
 còn field, field các Web Page dùng còn đủ, controller tính / không chặn lưu (danh mục lỗi phạt không tính gì), hook P1 cũ
 nhường controller, patch chỉ tắt Client Script của SalaryDay khi DocType đã chuyển, công cụ dựng chỉ nhận đúng NHAN, chặn
 migrate khi site lệch. `scripts/test-xuat.py` canh lệnh xuất: đủ, chỉ đọc, không lộ dữ liệu. Thử phá: 12/12 + 13/13 + 7/7.
+
+## Quy chế lương 09/TB-HGC (áp dụng 01/11/2026) — rà soát 01/12/2026
+
+Yêu cầu: "đây là quy chế lương, rà soát lại xem hiện tại thực hiện đúng chưa, nếu chưa thì cập nhật" (Thông báo
+09/TB-HGC ngày 02/11/2026). Từng mục ↔ chỗ tính — công nhật: `ns/salaryday.py` (`tinh_lai`); công khoán: app sx
+`SX Phieu Luong` (`sx_phieu_luong.py`); con số ở **SX Settings**, dùng chung hai loại lương:
+
+| Mục quy chế | Công nhật (ns) | Công khoán (sx) |
+|---|---|---|
+| §1 Lương cơ bản: văn phòng + công nhật xét từng người | ✓ ô "Lương cơ bản" trên hồ sơ → phiếu (fetch) | — |
+| §1 Công khoán tăng 5% | — | ⚠ là ĐƠN GIÁ khoán (dữ liệu), code không biết đã tăng chưa — người xem |
+| §2 Chuyên cần 200.000: đủ 26 ngày / xưởng chạy < 26 ngày mà đi đủ | ✓ (cho thiếu ½ ngày) | ✓ |
+| §2 Chuyên cần 300.000: xưởng chạy cả tháng (Ngày SX > 29), đi đủ | ✓ (thiếu < 1 công) | ✓ |
+| §2 Đặc biệt 1.000.000 tháng 11/2026, 12/2026, 1/2027 | ✓ tháng 11, 12, 1 — **mọi năm** (SX Settings → Tháng cao điểm) | ✓ như công nhật |
+| §2 Nghỉ 1 Chủ nhật / ½ ngày thường vẫn được chuyên cần | ✓ ½ ngày; ❓ nghỉ 1 Chủ nhật khi xưởng chạy cả tháng → 200.000 (không phải 300.000 / 1.000.000) | ❓ như công nhật |
+| §3 Thâm niên 5% lương ngày công, tháng 11 → Tết, ≥ 1 năm | ✓ 5% × (tháng này + 2 tháng trước) khi tích ô trên phiếu tháng chi trả; ≥ 1 năm: người tích | ✓ 5% lương sản phẩm |
+| §4 Hỗ trợ việc làm 70.000 / ngày thiếu so với 22, tự ý nghỉ thì không | ✓; ❓ tháng 2 không tính (quy chế không ghi) | ✓; ❓ tháng 2 như công nhật |
+| §5 Ăn trưa 30.000 / ăn tối 15.000 | **Sửa**: mặc định 30.000 / 15.000; site đang để số cũ → `ns.quy_che.kiem` | Theo SX Settings (mặc định của sx vẫn 20.000 / 10.000) → `kiem` |
+| §6 Làm Chủ nhật / làm thêm giờ +20% | ✓ hệ số 1,2 | ✓ hệ số 1,2 (lương SP ngày Chủ nhật, ngày lễ) |
+| §6 Làm thêm từ 4 giờ: ăn ca 15.000 | **Sửa**: từ 4 giờ trở lên (Client Script cũ: TRÊN 3 giờ — 3,5 giờ cũng có) | QC chấm "ăn đêm" tay |
+
+**Lệnh** (`ns/quy_che.py`):
+
+```bash
+bench --site site1.local execute ns.quy_che.kiem                       # bảng: quy chế / SX Settings / công nhật / khoán
+bench --site site1.local execute ns.quy_che.kiem --kwargs "{'sua':1}"  # ghi số quy chế vào các ô SX Settings đang lệch
+bench --site site1.local execute ns.quy_che.tinh_lai_thang --kwargs "{'thang':11,'nam':2026}"          # xem trước
+bench --site site1.local execute ns.quy_che.tinh_lai_thang --kwargs "{'thang':11,'nam':2026,'luu':1}"  # lưu
+```
+
+`tinh_lai_thang` tính lại mọi phiếu NHÁP của tháng — công nhật (`tinh_lai_nhap`) + công khoán (chính controller của sx) —
+và báo phiếu chưa nhập **Ngày sản xuất** (chuyên cần, hỗ trợ việc làm tính theo ô này: công nhật để trống = 0 thì mọi
+người được chuyên cần 200.000 và hỗ trợ (22 − công) × 70.000). Phiếu đã duyệt / huỷ không đụng.
+
+Lưu ý: `tien_an_dem` của SX Settings cũng là tiền "ăn đêm" QC chấm cho lương khoán — nếu bên lương đang để 0 và tự quy
+đổi tay thì `sua=1` (15.000) làm phiếu khoán tự cộng tiền ăn đêm: thôi quy đổi tay. Ô để 0 thì công nhật cũng 0.
+`scripts/test-quyche.py` (chạy cả mã lương khoán thật của sx nếu repo sx nằm cạnh); thử phá 15/15.
 
 ## Icon NS ngoài trang chủ Desk
 

@@ -20,6 +20,7 @@ import json
 import os
 import sys
 import traceback
+import types
 from datetime import date
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -31,6 +32,12 @@ import fakefrappe as F  # noqa: E402
 import jinja2  # noqa: E402
 
 fr = F.cai()
+# SX Settings của site TRƯỚC khi ghi số quy chế 09/TB-HGC (ns.quy_che.kiem sua=1): ăn ca 20.000 / ăn đêm 10.000 — giữ số
+# trên lịch như các kịch bản cũ; số theo quy chế (30.000 / 15.000) kiểm ở scripts/test-quyche.py, test-phieuluong.py.
+_sx, _sxu = types.ModuleType("sx"), types.ModuleType("sx.utils")
+_sx.__path__ = []
+_sxu.get_settings = lambda: F.Doc(tien_an_ca=20000, tien_an_dem=10000)
+sys.modules["sx"], sys.modules["sx.utils"] = _sx, _sxu
 M = F.nap_ns()
 W_NS = F.nap("ns.www.ns", os.path.join(F.GOC, "ns", "www", "ns.py"))
 W_PL = F.nap("ns.www.phieuluong", os.path.join(F.GOC, "ns", "www", "phieuluong.py"))
