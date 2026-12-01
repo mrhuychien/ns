@@ -10,7 +10,9 @@
   · controller tính lương lúc validate (đúng tinh_lai), gặp dữ liệu lạ thì không chặn lưu công (ghi Error Log);
   · hook P1 cũ nhường controller (không tính hai lần); "tiền chờ cập nhật" tắt khi DocType đã thuộc ns;
   · patch: chỉ tắt Client Script của SalaryDay khi DocType đã thuộc ns; chưa thì cảnh báo, không đụng gì;
-  · công cụ dựng (scripts/nap_salaryday.py) tái tạo đúng các tệp đang ship.
+  · công cụ dựng (scripts/nap_salaryday.py) tái tạo đúng các tệp đang ship;
+  · trước migrate (ns/setup/kiem_truoc_migrate.py): site sửa DocType sau lần xuất (thêm field / vai trò) → dừng, chưa
+    đổi gì — migrate sẽ thay định nghĩa trên site bằng tệp ns và làm mất phần đó.
 Chạy: python3 scripts/test-salaryday-doctype.py
 """
 import importlib.util
@@ -205,6 +207,65 @@ kiem("chạy lại vô hại", "(không có)" in out.getvalue())
 pt = open(os.path.join(GOC, "ns", "patches.txt"), encoding="utf-8").read()
 kiem("patch đăng ký ở [post_model_sync] (chạy SAU khi migrate nạp DocType)",
      pt.split("[post_model_sync]")[1].split().count("ns.patches.salaryday_thanh_cua_ns") == 1)
+
+print("\n-- trước migrate: dừng khi site sửa DocType sau lần xuất (migrate sẽ làm mất phần đó) --")
+fr.get_app_path = lambda app, *p: os.path.join(GOC, app, *p)
+KT = F.nap("ns.setup.kiem_truoc_migrate")
+hk = open(os.path.join(GOC, "ns", "hooks.py"), encoding="utf-8").read()
+kiem("đăng ký before_migrate (chạy TRƯỚC khi Frappe nạp tệp DocType)",
+     'before_migrate = ["ns.setup.kiem_truoc_migrate.run"]' in hk)
+TN = KT.tep_ns()
+kiem("đọc mọi DocType ns ship; SalaryDay + bảng con: đúng field / vai trò trong tệp",
+     {"SalaryDay", "SalaryDayDetail", "SalaryPhat", "NS Ma Dang Nhap"} <= set(TN)
+     and all(TN[n] == ({f["fieldname"] for f in SHIP[n]["fields"]}, {x["role"] for x in SHIP[n]["permissions"]})
+             for n in SHIP), str(sorted(TN)))
+
+
+def site_nhu_luc_xuat():
+    """Site đúng như lúc xuất: các DocType tạo tay, DocField / DocPerm = bản gốc."""
+    for b in ("DocType", "DocField", "DocPerm"):
+        F.bang(b).clear()
+    for d in SITE["doctype"]:
+        F.them("DocType", d["name"], module="Projects", custom=1)
+        for i, f in enumerate(d["fields"]):
+            F.them("DocField", f"{d['name']}-{i}", parent=d["name"], parenttype="DocType", fieldname=f.get("fieldname"))
+        for i, x in enumerate(d.get("permissions") or []):
+            F.them("DocPerm", f"{d['name']}-p{i}", parent=d["name"], parenttype="DocType", role=x.get("role"))
+
+
+def chay_kiem():
+    out = io.StringIO()
+    with redirect_stdout(out):
+        try:
+            KT.run()
+            return None, out.getvalue()
+        except Exception as e:      # noqa: BLE001
+            return e, out.getvalue()
+
+
+site_nhu_luc_xuat()
+e, o = chay_kiem()
+kiem("site đúng như lúc xuất → cho migrate, không in gì", e is None and not o, f"{e!r} {o}")
+F.them("DocField", "SalaryDay-moi", parent="SalaryDay", parenttype="DocType", fieldname="ghichu_moi")
+F.them("DocPerm", "SalaryPhat-moi", parent="SalaryPhat", parenttype="DocType", role="HR User")
+F.them("DocField", "Khac-1", parent="NS Khac", parenttype="DocType", fieldname="x")       # DocType không ship — bỏ qua
+e, o = chay_kiem()
+kiem("site thêm field / vai trò SAU lần xuất → DỪNG migrate (lỗi), nói rõ DocType + field / vai trò, chỉ cách xuất lại",
+     isinstance(e, F.ValidationError) and "SalaryDay: field ghichu_moi" in o and "SalaryPhat: vai trò HR User" in o
+     and "Dừng migrate" in o and "xuat_salaryday.run" in o and "SalaryDayDetail" not in o and "NS Khac" not in o,
+     f"{e!r} {o}")
+F.CONF["ns_bo_kiem_doctype"] = 1
+e, o = chay_kiem()
+kiem("công tắc ns_bo_kiem_doctype = 1 → vẫn migrate, chỉ cảnh báo", e is None and "ghichu_moi" in o
+     and "Vẫn migrate" in o, f"{e!r} {o}")
+F.CONF.clear()
+for n in SHIP:
+    F.bang("DocType")[n]["custom"] = 0
+e, o = chay_kiem()
+kiem("DocType đã thuộc app (custom = 0 — sau migrate) → không kiểm nữa", e is None and not o, f"{e!r} {o}")
+F.bang("DocType").clear()
+e, o = chay_kiem()
+kiem("site chưa có các DocType này → không kiểm", e is None and not o, f"{e!r} {o}")
 
 print("SALARYDAY-DOCTYPE-OK" if not hong else f"SALARYDAY-DOCTYPE: {hong} HỎNG")
 sys.exit(1 if hong else 0)

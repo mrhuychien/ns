@@ -294,9 +294,17 @@ khi mở phiếu trên Desk và bấm Lưu). Nay:
 - **Client Script `SalaryDay` bị tắt** khi migrate (patch `ns.patches.salaryday_thanh_cua_ns` — chỉ tắt, không xoá; chỉ khi
   DocType đã chuyển xong).
 - `/chamcong2`, `/chamcong`, `/luong` (Web Page trong DB) **giữ nguyên** — mọi field chúng dùng đều còn (test kiểm).
-- Danh mục lỗi phạt `SalaryLoiPhat` (bảng `SalaryPhat` trỏ tới) vẫn là DocType tạo tay trên site — chưa đưa vào ns.
+- Danh mục lỗi phạt `SalaryLoiPhat` (bảng `SalaryPhat` trỏ tới) — **đang đưa vào ns** (yêu cầu 01/12/2026 "đưa luôn
+  vào"): tệp xuất lần đầu không có định nghĩa của nó. Lệnh xuất nay lấy kèm mọi DocType TẠO TAY mà họ SalaryDay trỏ tới
+  qua ô Link (cả bảng con của chúng, cả DocType tạo tay chúng lại trỏ tới — chỉ định nghĩa + số bản ghi, không dữ liệu;
+  khoá `lien_ket` ghi ai trỏ tới đâu). Chờ tệp xuất mới để chép nguyên như SalaryDay.
 - Từ nay DocType không sửa được trên Desk (đã là DocType của app): thêm field → Customize Form (Custom Field), hoặc sửa
   code ns. Site đổi DocType → xuất lại → `python3 scripts/nap_salaryday.py <tệp>` → test.
+- **Chặn migrate khi site lệch** (`ns/setup/kiem_truoc_migrate.py`, hook `before_migrate`): migrate THAY định nghĩa trên
+  site bằng tệp của ns — field / vai trò mà site thêm vào DocType tạo tay SAU lần xuất sẽ mất lặng lẽ. Trước khi Frappe
+  đụng vào, hook so từng DocType ns ship mà site còn để "tạo tay": thấy field / vai trò tệp ns không có → **dừng migrate,
+  chưa đổi gì**, in rõ thiếu gì + lệnh xuất lại. DocType đã thuộc app thì không kiểm. Cần migrate gấp, chấp nhận mất phần
+  đó: `bench --site site1.local set-config ns_bo_kiem_doctype 1` (xong đặt lại 0).
 
 **Cập nhật lên site:**
 
@@ -312,7 +320,8 @@ bench --site site1.local execute ns.salaryday.tinh_lai_nhap --kwargs "{'thang':1
 Kiểm: Desk → SalaryDay → *Module* = NS; mở một phiếu nháp, sửa ô công trên `/chamcong2` → phiếu đã đúng tiền không cần bấm
 Lưu. `scripts/test-salaryday-doctype.py` canh: tệp ns = định nghĩa site từng thuộc tính, mọi cột DB còn field, field các
 Web Page dùng còn đủ, controller tính / không chặn lưu, hook P1 cũ nhường controller, patch chỉ tắt Client Script của
-SalaryDay khi DocType đã chuyển; thử phá 12/12.
+SalaryDay khi DocType đã chuyển, chặn migrate khi site lệch; thử phá 12/12 + 13/13 (lệnh xuất kèm DocType được trỏ tới,
+chặn migrate). `scripts/test-xuat.py` canh lệnh xuất: đủ, chỉ đọc, không lộ dữ liệu.
 
 ## Icon NS ngoài trang chủ Desk
 

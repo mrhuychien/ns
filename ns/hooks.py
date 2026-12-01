@@ -59,3 +59,6 @@ fixtures = [
 # (fixtures xoá - tạo lại role mỗi lần migrate → Frappe đăng xuất người giữ role, bài học app sx D105).
 after_install = "ns.setup.install.after_install"
 after_migrate = "ns.setup.install.after_migrate"
+# Trước migrate: DocType ns nhận từ site (SalaryDay, danh mục lỗi phạt…) mà site đã sửa sau lần xuất → dừng, chưa đổi
+# gì (migrate sẽ thay định nghĩa trên site bằng tệp của ns — field site thêm sau sẽ mất). ns/setup/kiem_truoc_migrate.py
+before_migrate = ["ns.setup.kiem_truoc_migrate.run"]

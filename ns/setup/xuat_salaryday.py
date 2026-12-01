@@ -10,11 +10,13 @@ Lệnh này gom đủ những gì cần, CHỈ ĐỌC (không ghi gì vào DB), 
 
 → tệp `<bench>/salaryday_export.json` (đường dẫn in ra cuối lệnh) — gửi tệp đó lại.
 
-Gồm: DocType SalaryDay + mọi bảng con (đệ quy, đủ field / quyền / naming / link), cột đang có trong bảng DB, Custom
+Gồm: DocType SalaryDay + mọi bảng con (đệ quy, đủ field / quyền / naming / link) + DocType TẠO TAY mà chúng trỏ tới qua
+ô Link (vd danh mục lỗi phạt SalaryLoiPhat — SalaryPhat.loiphat trỏ tới; cũng chỉ có trong DB; cả bảng con của nó, cả
+DocType tạo tay mà nó lại trỏ tới) — DocType của app (Employee, Company…) chỉ ghi tên; cột đang có trong bảng DB, Custom
 Field / Property Setter / Custom DocPerm của các DocType đó, Print Format, Client Script, Server Script, Notification,
-Workflow, Report gắn SalaryDay; Web Page dùng SalaryDay (vd /chamcong2) — CHỈ tên, route và các field SalaryDay mà trang
-đó dùng, KHÔNG xuất mã trang (có thể chứa địa chỉ / mật khẩu máy chấm công); thống kê (số phiếu theo trạng thái, khoảng
-tháng, vài mã phiếu đầu / cuối để biết cách đặt tên).
+Workflow, Report gắn chúng; Web Page dùng chúng (vd /chamcong2) — CHỈ tên, route và các field mà trang đó dùng, KHÔNG
+xuất mã trang (có thể chứa địa chỉ / mật khẩu máy chấm công); thống kê (số phiếu theo trạng thái, khoảng tháng, vài mã
+phiếu đầu / cuối để biết cách đặt tên; số bản ghi của DocType trỏ tới — chỉ đếm).
 """
 import os
 import re
@@ -44,6 +46,59 @@ def _co_dt(dt):
         return bool(frappe.db.exists("DocType", dt))
     except Exception:
         return False
+
+
+def _tao_tay(dt):
+    """DocType tạo tay trên Desk (custom = 1) — chỉ có trong DB, không app nào chứa."""
+    try:
+        return bool(cint(frappe.db.get_value("DocType", dt, "custom")))
+    except Exception:
+        return False
+
+
+def _cot(dt):
+    """Cột đang có trong bảng DB; DocType không có bảng (Single, ảo) → ghi chú, không vỡ cả lệnh."""
+    try:
+        return frappe.db.get_table_columns(dt)
+    except Exception as e:
+        return {"_loi": f"{type(e).__name__}: {e}"}
+
+
+def _dem(dt):
+    try:
+        return frappe.db.count(dt)
+    except Exception:
+        return None
+
+
+def _lien_ket(goc):
+    """DocType mà họ SalaryDay (`goc`) trỏ tới qua ô Link. DocType nào TẠO TAY trên site thì xuất kèm định nghĩa — cùng
+    bảng con của nó, cùng DocType tạo tay mà nó lại trỏ tới — để app ns nhận cùng SalaryDay (vd danh mục lỗi phạt
+    SalaryLoiPhat). Trả (tên DocType xuất kèm theo thứ tự gặp, [{name, tu, co, custom, module, xuat_kem}])."""
+    ds, tu = list(goc), {}
+    i = 0
+    while i < len(ds):
+        for df in frappe.get_meta(ds[i]).fields:
+            o = df.options
+            if df.fieldtype != "Link" or not o or o in goc:
+                continue
+            tu.setdefault(o, []).append(f"{ds[i]}.{df.fieldname}")
+            if o not in ds and _co_dt(o) and _tao_tay(o):
+                ds.append(o)
+                for c in _bang_con(o):
+                    if c not in ds:
+                        ds.append(c)
+        i += 1
+    kem = ds[len(goc):]
+    ra = []
+    for o, nguon in tu.items():
+        co = _co_dt(o)
+        x = {"name": o, "tu": nguon, "co": co, "custom": int(co and _tao_tay(o)),
+             "module": frappe.db.get_value("DocType", o, "module") if co else None, "xuat_kem": o in kem}
+        if x["xuat_kem"]:
+            x["so_ban_ghi"] = _dem(o)          # chỉ đếm — không dữ liệu
+        ra.append(x)
+    return kem, ra
 
 
 def _docs(dt, filters):
@@ -111,7 +166,9 @@ def run(path=None):
     if not _co_dt(DT):
         print(f"Site không có DocType {DT} — không có gì để xuất.")
         return None
-    ten = [DT] + _bang_con(DT)
+    goc = [DT] + _bang_con(DT)
+    kem, lien_ket = _lien_ket(goc)
+    ten = goc + kem
     doctype = [frappe.get_doc("DocType", n).as_dict() for n in ten]
     ten_field = sorted({f.fieldname for n in ten for f in frappe.get_meta(n).fields if f.fieldname})
     try:
@@ -124,7 +181,8 @@ def run(path=None):
         "site": getattr(frappe.local, "site", None),
         "phien_ban": phien_ban,
         "doctype": doctype,
-        "cot_db": {n: frappe.db.get_table_columns(n) for n in ten},
+        "lien_ket": lien_ket,
+        "cot_db": {n: _cot(n) for n in ten},
         "custom_field": _dong("Custom Field", {"dt": ("in", ten)}),
         "property_setter": _dong("Property Setter", {"doc_type": ("in", ten)}),
         "custom_docperm": _dong("Custom DocPerm", {"parent": ("in", ten)}),
@@ -141,9 +199,12 @@ def run(path=None):
     with open(path, "w", encoding="utf-8") as f:
         f.write(frappe.as_json(out, ensure_ascii=False))
     dem = lambda k: len(out[k]) if isinstance(out[k], list) else 0   # noqa: E731
-    print(f"Đã xuất DocType {', '.join(ten)} ({len(ten_field)} field) · {dem('print_format')} mẫu in · "
+    tro = [f"{x['name']} (từ {', '.join(x['tu'])})" for x in lien_ket if x["xuat_kem"] and x["tu"]]
+    print(f"Đã xuất DocType {', '.join(ten)} ({len(ten_field)} field)"
+          + (f" — gồm DocType tạo tay được trỏ tới: {'; '.join(tro)}" if tro else "") + " · "
+          f"{dem('print_format')} mẫu in · "
           f"{dem('client_script')} Client Script · {dem('server_script')} Server Script · "
-          f"{dem('web_page_dung')} Web Page dùng SalaryDay · {out['thong_ke']['so_phieu']} phiếu (chỉ đếm, không dữ liệu)")
+          f"{dem('web_page_dung')} Web Page dùng chúng · {out['thong_ke']['so_phieu']} phiếu (chỉ đếm, không dữ liệu)")
     print(f"→ {path}")
     print("Gửi tệp này lại để dựng DocType SalaryDay trong app ns. Lệnh này không ghi gì vào database.")
     return path
