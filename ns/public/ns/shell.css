@@ -364,3 +364,13 @@ button.ns-pl-lich-o.ns-pl-lich-canh { background: #fffbeb; border-color: #fcd34d
 .ns-cn-bao b { color: var(--ns-text); }
 .ns-cn-nut { min-height: 48px; font-size: 1rem; padding: .7rem 1.2rem; margin-top: .3rem; width: 100%; max-width: 360px; white-space: normal; }
 .ns-cn-the { align-items: center; }
+
+/* Bảng lương tháng: nhập Ngày sản xuất, chọn dòng để in / duyệt (01/12/2026) */
+.ns-app .ns-luong-xl { align-items: flex-end; gap: .5rem .75rem; flex-wrap: wrap; }
+.ns-app .ns-luong-gian { flex: 1; }
+.ns-app .ns-luong-chk { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: var(--ns-text-2); padding-bottom: .55rem; }
+.ns-app .ns-nsx-tong { width: 7rem; }
+.ns-app .ns-table input.ns-nsx { width: 4.2rem; min-height: 0; padding: .2rem .35rem; text-align: right; font-variant-numeric: tabular-nums; }
+.ns-app .ns-table input[type="checkbox"] { width: 1.05rem; height: 1.05rem; cursor: pointer; }
+.ns-app .ns-ds-loi { margin: .5rem 0 0; padding-left: 1.2rem; font-size: .88rem; max-height: 50vh; overflow: auto; }
+.ns-app .ns-ds-loi li { margin: .2rem 0; }

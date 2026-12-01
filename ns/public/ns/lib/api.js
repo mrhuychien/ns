@@ -111,6 +111,8 @@ export const ns = {
         bang: (a) => call('ns.api.luong.bang', a),
         xuatExcel: (a) => download('ns.api.luong.xuat_excel', a),
         chuyenKhoan: (a) => download('ns.api.luong.chuyen_khoan', a),
+        ngaySanXuat: (a) => call('ns.api.xu_ly_luong.ngay_san_xuat', a),
+        duyet: (a) => call('ns.api.xu_ly_luong.duyet', a),
     },
     viec: () => call('ns.api.viec.tong_hop'),
     boSung: {

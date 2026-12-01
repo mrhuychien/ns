@@ -248,10 +248,11 @@ F.dang_nhap("hr@x")
 c = CL.thang("HR-EMP-2", 10, 2026)
 kiem("Công & lương: mỗi phiếu kèm view model `xem` + link In / Desk",
      len(c["phieu"]) == 1 and c["phieu"][0]["xem"]["thuc_nhan"] == 6_950_000
-     and c["phieu"][0]["in_url"].startswith("/printview?doctype=SalaryDay&name=PLC-0001&format=")
+     and c["phieu"][0]["in_url"] == "/inphieuluong?loai=nhat&names=PLC-0001&kho=a4"
      and c["phieu"][0]["desk_url"] == "/app/salaryday/PLC-0001", str(c["phieu"][0].get("in_url")))
 c = CL.thang("HR-EMP-1", 8, 2026)
-kiem("… phiếu khoán: không có nút In, Desk trỏ sx-phieu-luong", c["phieu"][0]["in_url"] is None
+kiem("… phiếu khoán: In bằng trang in của app (như công nhật), Desk trỏ sx-phieu-luong",
+     c["phieu"][0]["in_url"] == "/inphieuluong?loai=khoan&names=PL-2026-8-HR-EMP-1&kho=a4"
      and c["phieu"][0]["desk_url"] == "/app/sx-phieu-luong/PL-2026-8-HR-EMP-1" and c["phieu"][0]["xem"]["loai"] == "khoan")
 kiem("tháng không có phiếu → danh sách rỗng", CL.thang("HR-EMP-1", 9, 2026)["phieu"] == [])
 

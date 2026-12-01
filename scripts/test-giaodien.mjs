@@ -595,7 +595,7 @@ try {
         await p.waitForSelector('#cl-body .ns-pl');
         await p.waitForSelector('#cl-tk .ns-badge');
         kiem('hồ sơ → Công & lương: phiếu dựng bằng component chung + In / Mở ERPNext',
-            !!(await p.$('#cl-body .ns-pl-cc')) && !!(await p.$('#cl-body a[href^="/printview?doctype=SalaryDay"]')));
+            !!(await p.$('#cl-body .ns-pl-cc')) && !!(await p.$('#cl-body a[href="/inphieuluong?loai=nhat&names=PLC-0010&kho=a4"]')));
         kiem('… ô tài khoản: Đang dùng + Xem như công nhân', gon(await p.textContent('#cl-tk')).includes('Đang dùng')
             && !!(await p.$('#cl-tk a[href="/phieuluong?nv=HR-EMP-00002"]')));
         await ctx.close();
@@ -622,6 +622,95 @@ try {
         kiem('điện thoại: thanh dưới vẫn 5 ô (Tài khoản vào từ menu 👤)', (await p.$$('.ns-bottom-nav .ns-nav-item')).length === 5);
         await p.click('#ns-acct');
         kiem('… menu 👤 có lối vào Tài khoản xem lương', !!(await p.$('.ns-acct-menu a[href="#/tai-khoan"]')));
+        await ctx.close();
+    }
+
+    console.log('\n-- bảng lương tháng: nhập Ngày sản xuất, chọn dòng, In, Duyệt (quản trị viên) --');
+    await seed();
+    const db = async (dt, name) => (await fetch(`${GOCURL}/__test/db?dt=${encodeURIComponent(dt)}&name=${encodeURIComponent(name)}`)).json();
+    const goiXL = async (m) => (await goi()).filter((x) => x.method === `ns.api.xu_ly_luong.${m}`);
+    {
+        const { ctx, p } = await moTrang('ql@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/ns#/luong?t=11&n=2026&loai=nhat`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-nsx="PLC-0011"]');
+        kiem('phiếu nháp chưa nhập ngày SX: ô nhập ngay trên dòng + thẻ Nháp đếm phiếu thiếu',
+            (await p.inputValue('[data-nsx="PLC-0011"]')) === '' && gon(await p.textContent('#l-kpi-nsx')) === '1 phiếu chưa nhập ngày SX');
+        await p.fill('[data-nsx="PLC-0011"]', '30');
+        await p.press('[data-nsx="PLC-0011"]', 'Tab');
+        await p.waitForFunction(() => document.querySelector('[data-nsx="PLC-0011"]')?.value === '30' && !document.querySelector('#l-kpi-nsx'));
+        let g = await goiXL('ngay_san_xuat');
+        kiem('gõ 30 ở dòng → ghi ĐÚNG phiếu đó (không hỏi lại), bảng tải lại, hết cảnh báo thiếu',
+            g.length === 1 && JSON.stringify(g[0].args.names) === '["PLC-0011"]' && Number(g[0].args.ngay_sx) === 30
+            && (await db('SalaryDay', 'PLC-0011')).ngaysanxuat === 30, JSON.stringify(g));
+        await p.fill('[data-nsx="PLC-0011"]', '40');
+        await p.press('[data-nsx="PLC-0011"]', 'Tab');
+        await p.waitForSelector('.ns-toast.ns-warning');
+        kiem('gõ số sai (40) → báo, trả lại số cũ, không gọi máy chủ', (await p.inputValue('[data-nsx="PLC-0011"]')) === '30'
+            && (await goiXL('ngay_san_xuat')).length === 1);
+        await p.fill('#l-nsx', '26');
+        await p.uncheck('#l-nsx-trong');
+        await p.click('#l-nsx-ap');
+        await p.waitForSelector('.ns-modal-content [data-ok]');
+        kiem('ô cả tháng: hỏi lại trước khi ghi, nói rõ bao nhiêu phiếu, loại lương',
+            gon(await p.textContent('.ns-modal-content')).includes('Ghi Ngày sản xuất = 26 cho 1 phiếu nháp công nhật.'));
+        await p.click('.ns-modal-content [data-ok]');
+        await p.waitForFunction(() => document.querySelector('[data-nsx="PLC-0011"]')?.value === '26');
+        g = await goiXL('ngay_san_xuat');
+        kiem('… ghi cho mọi phiếu NHÁP đang xem (phiếu đã duyệt không có ô nhập), kèm cờ chỉ-phiếu-trống',
+            g.length === 2 && JSON.stringify(g[1].args.names) === '["PLC-0011"]' && Number(g[1].args.chi_trong) === 0
+            && (await db('SalaryDay', 'PLC-0011')).ngaysanxuat === 26, JSON.stringify(g[1]));
+        await p.check('[data-chon="PLC-0011"]');
+        kiem('tick chọn 1 dòng → nút In / Duyệt đếm theo lựa chọn', gon(await p.textContent('#l-in')) === '🖨️ In 1 phiếu'
+            && gon(await p.textContent('#l-duyet')) === '✅ Duyệt 1 phiếu nháp' && gon(await p.textContent('#l-chon-tt')).startsWith('Đã chọn 1 phiếu'));
+        const [tab] = await Promise.all([ctx.waitForEvent('page'), p.click('#l-in')]);
+        await tab.waitForLoadState('domcontentloaded');
+        kiem('In → tab mới: trang in ĐÚNG phiếu đã chọn, tạm tính ghi rõ',
+            tab.url() === `${GOCURL}/inphieuluong?loai=nhat&names=PLC-0011&kho=a4` && (await tab.$$('.phieu')).length === 1
+            && gon(await tab.textContent('.phieu')).includes('TẠM TÍNH') && gon(await tab.innerText('.phieu .chi-so')).toLowerCase().includes('ngày sản xuất 26'),
+            gon(await tab.innerText('.phieu .chi-so')));
+        await chup(tab, 'in-phieu-luong-a4');
+        await tab.click('#kho-a5');
+        await tab.waitForURL(/kho=a5$/);
+        kiem('… đổi khổ A5 ngay trên trang in (giữ phiếu)', (await tab.$$('.giay.a5 .phieu')).length === 1);
+        await tab.close();
+        await p.click('#l-duyet');
+        await p.waitForSelector('.ns-modal-content [data-ok]');
+        kiem('Duyệt: hỏi lại, nói rõ số phiếu + tổng thực nhận + không sửa được sau khi duyệt',
+            gon(await p.textContent('.ns-modal-content')).includes('Duyệt 1 phiếu — tổng thực nhận 2.160.000 đ. Phiếu đã duyệt không sửa được nữa'));
+        await p.click('.ns-modal-content [data-ok]');
+        await p.waitForSelector('.ns-toast.ns-error');
+        kiem('máy chủ chưa tính lương công nhật (chưa migrate) → từ chối, phiếu vẫn nháp',
+            gon(await p.textContent('.ns-toast.ns-error')).includes('chưa tính ở máy chủ') && (await db('SalaryDay', 'PLC-0011')).docstatus === 0);
+        await fetch(`${GOCURL}/__test/conf?ns_tinh_lai_salaryday=1`);
+        await p.click('[data-duyet="PLC-0011"]');
+        await p.click('.ns-modal-content [data-ok]');
+        await p.waitForSelector('.ns-toast.ns-success');
+        await p.waitForFunction(() => !document.querySelector('[data-nsx="PLC-0011"]'));
+        const dj = await db('SalaryDay', 'PLC-0011');
+        kiem('Duyệt từng dòng → phiếu đã duyệt (Trạng thái "Đã duyệt"), dòng hết ô nhập / nút Duyệt',
+            dj.docstatus === 1 && dj.status === 'Đã duyệt'
+            && (await p.$$eval('.ns-toast.ns-success', (t) => t.map((x) => x.textContent))).some((x) => x.includes('Đã duyệt 1 phiếu'))
+            && !(await p.$('[data-duyet="PLC-0011"]')), JSON.stringify({ ds: dj.docstatus, st: dj.status }));
+        await fetch(`${GOCURL}/__test/conf?xoa=ns_tinh_lai_salaryday`);
+        await chup(p, 'hr-bang-luong-quan-ly');
+        await ctx.close();
+    }
+    {
+        const { ctx, p } = await moTrang('hr@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/ns#/luong?t=12&n=2026&loai=khoan`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-nsx="PL-2026-12-HR-EMP-00001"]');
+        kiem('HR User: nhập được ngày SX (cả phiếu khoán) nhưng KHÔNG có nút Duyệt',
+            !(await p.$('#l-duyet')) && !(await p.$('[data-duyet]')) && !!(await p.$('[data-in="PL-2026-12-HR-EMP-00001"]')));
+        await ctx.close();
+    }
+    {
+        const { ctx, p } = await moTrang('binh@x');
+        const r = await p.goto(`${GOCURL}/inphieuluong?loai=nhat&names=PLC-0010`);
+        kiem('công nhân mở trang in → 403 (không xem được phiếu của ai qua trang in)', r.status() === 403);
+        const k = await moTrang(null);
+        await k.p.goto(`${GOCURL}/inphieuluong?loai=nhat&names=PLC-0010`, { waitUntil: 'domcontentloaded' });
+        kiem('… khách → về đăng nhập', k.p.url().startsWith(`${GOCURL}/login?redirect-to=`));
+        await k.ctx.close();
         await ctx.close();
     }
 } catch (e) {

@@ -43,6 +43,7 @@ TEN_THEO = {"NS Ma Dang Nhap": "user"}         # autoname "field:<ô>"
 META_FIELDS = {}            # doctype → set fieldname (cho has_field); thiếu doctype → coi như có mọi field
 COT = {}                    # doctype → set cột (cho has_column / kiểm cột get_all); thiếu → không kiểm
 SO = {"n": 0}
+NOP = {}                    # doctype → hàm(doc) chạy lúc submit (giả controller: chặn / ghi thêm)
 VAI_DESK = {"System Manager": 1, "HR User": 1, "HR Manager": 1, "Employee": 1, "SX Quan Ly": 1,
             "SX Vao Hop": 0, "NS Cong Nhan": 0}
 
@@ -100,6 +101,7 @@ def don_dep():
     LUOT.clear()
     META_FIELDS.clear()
     COT.clear()
+    NOP.clear()
     HE_THONG.update({"allow_login_using_mobile_number": 1, "allow_login_using_user_name": 0})
     NGUOI["u"] = "Guest"
 
@@ -402,6 +404,17 @@ class Document:
         bang(self.doctype)[self._d["name"]] = copy.deepcopy(dict(self._d))
         return self
 
+    def submit(self):
+        """Như Document.submit: docstatus 0 → 1 rồi lưu. NOP[doctype](doc) — hook của test (vd chặn như controller)."""
+        self._kiem_quyen_ghi()
+        if cint(self._d.get("docstatus")) != 0:
+            raise ValidationError(f"{self.doctype} {self.name}: không ở trạng thái nháp")
+        if NOP.get(self.doctype):
+            NOP[self.doctype](self)
+        self._d["docstatus"] = 1
+        bang(self.doctype)[self._d["name"]] = copy.deepcopy(dict(self._d))
+        return self
+
     def add_roles(self, *roles):
         cur = {r["role"] for r in self._d.get("roles") or []}
         for r in roles:
@@ -530,11 +543,13 @@ def cai():
                                      login_manager=types.SimpleNamespace(login_as=login_as))
     fr.form_dict = Doc()
     fr.log_error = lambda *a, **k: None
+    fr.clear_messages = lambda: None
     fr.get_traceback = lambda: ""
     fr.logger = lambda *a, **k: types.SimpleNamespace(info=lambda *a, **k: None)
     fr.db = types.SimpleNamespace(
         get_value=get_value, exists=exists, set_value=set_value, table_exists=table_exists,
-        has_column=has_column, get_single_value=get_single_value, commit=lambda: None, rollback=lambda: None)
+        has_column=has_column, get_single_value=get_single_value, commit=lambda: None,
+        rollback=lambda *a, **k: None, savepoint=lambda *a, **k: None)
     fu = types.ModuleType("frappe.utils")
     fu.cint = cint
     fu.flt = flt

@@ -75,8 +75,10 @@ ns/
     dang_nhap.py           link / QR đăng nhập một chạm: cap · xoa (gọi từ tai_khoan) · vao (allow_guest, chỉ POST)
     nhan_vien.py           danh_sach · chi_tiet · luu · tao
     su_kien.py · lich_su.py · cong_luong.py · luong.py · viec.py · bo_sung.py
+    xu_ly_luong.py         bảng lương tháng: ngay_san_xuat (HR, phiếu nháp) · duyet (chỉ quản trị viên) — 01/12/2026
   events/employee.py       đồng bộ ns_dong_bhxh ← custom_bảo_hiểm; sự kiện tự động (khoa_tu_dong idempotent)
   salaryday.py             P1: tinh_lai (port y nguyên Client Script) · validate_hook · doi_chieu
+  in_phieu.py              dữ liệu trang in phiếu lương: số tiền bằng chữ, định dạng, bảng sản lượng / từng ngày
   quy_che.py               quy chế lương 09/TB-HGC: kiem (tham số site ↔ quy chế, sua=1 ghi SX Settings) · tinh_lai_thang (công nhật + khoán)
   setup/backfill.py        §3.5
   setup/install.py         dam_bao_role: tạo role NS Cong Nhan nếu thiếu (after_install / after_migrate)
@@ -89,6 +91,7 @@ ns/
   www/ns.py · www/ns.html  context bridge NS_CONTEXT + import map (cache-bust) + build handshake
   www/phieuluong.py/.html  trang công nhân /phieuluong (Guest → /login?redirect-to=/phieuluong)
   www/vaoluong.py/.html    đích của link / QR một chạm — trang tự chứa, JS POST mã (không đăng nhập bằng GET)
+  www/inphieuluong.py/.html  trang IN phiếu lương công nhật + khoán (vai HR; khổ A4 / A5) — tự chứa
   public/ns/               shell.js · shell.css · lib/ · components/ · views/{danh_sach,ho_so,bo_sung,luong,viec,tai_khoan}.js
     cong_nhan.js           trang /phieuluong (BUILD khớp SHELL_BUILD của www/phieuluong.py)
     components/phieu_luong.js  HTML phiếu lương dùng chung (HR + công nhân) + lịch từng ngày (bấm → cuộn tới ngày)
@@ -329,6 +332,40 @@ tiền không cần bấm Lưu. `scripts/test-salaryday-doctype.py` canh: tệp 
 còn field, field các Web Page dùng còn đủ, controller tính / không chặn lưu (danh mục lỗi phạt không tính gì), hook P1 cũ
 nhường controller, patch chỉ tắt Client Script của SalaryDay khi DocType đã chuyển, công cụ dựng chỉ nhận đúng NHAN, chặn
 migrate khi site lệch. `scripts/test-xuat.py` canh lệnh xuất: đủ, chỉ đọc, không lộ dữ liệu. Thử phá: 12/12 + 13/13 + 7/7.
+
+## Bảng lương tháng: nhập Ngày sản xuất, duyệt, in phiếu (01/12/2026)
+
+Yêu cầu: "nhập ngày sản xuất cho phiếu lương công nhật và công khoán; quản trị viên duyệt phiếu lương hàng loạt hoặc từng
+phiếu trên app; in phiếu lương công nhật và công khoán — mẫu chuyên nghiệp". Tất cả ở `/ns` → **Bảng lương tháng**
+(`views/luong.js`), máy chủ `ns/api/xu_ly_luong.py`, trang in `ns/www/inphieuluong.*` + `ns/in_phieu.py`.
+
+- **Ngày sản xuất** (phòng nhân sự — mọi vai HR): gõ ở cột *Ngày SX* từng dòng, hoặc ô *Ngày sản xuất* phía trên → *Ghi
+  cho phiếu nháp đang xem* (hỏi lại trước; tuỳ chọn *chỉ phiếu chưa nhập* — không ghi đè số đã có). Chỉ phiếu **nháp**;
+  số nguyên từ 1 tới số ngày của tháng. Lưu qua controller của phiếu → chuyên cần, hỗ trợ việc làm tính lại ngay. Thẻ
+  *Nháp* đếm phiếu chưa nhập; bộ lọc *Nháp chưa nhập ngày SX*.
+- **Duyệt** (chỉ HR Manager / System Manager — máy chủ kiểm lại): nút *✅ Duyệt* từng dòng, trong phiếu (*Xem*), hoặc
+  tick chọn nhiều dòng → *Duyệt N phiếu nháp* (không chọn = mọi phiếu nháp đang xem). Hỏi lại kèm số phiếu + tổng thực
+  nhận. **Chặn**: phiếu chưa nhập Ngày sản xuất (trống = chuyên cần / hỗ trợ việc làm tính sai), một người hai phiếu một
+  tháng (duyệt cả hai là trả hai lần), phiếu công nhật khi site chưa migrate SalaryDay vào ns; phiếu khoán còn nợ đơn giá
+  bị chính app sx chặn (D99). Phiếu lỗi liệt kê từng phiếu + lý do, phiếu khác vẫn duyệt (mỗi phiếu một savepoint).
+  Công nhật: *Trạng thái* "Dự thảo" → "Đã duyệt". Huỷ duyệt vẫn làm trên ERPNext.
+- **In** — trang `/inphieuluong?loai=nhat|khoan&names=…&kho=a4|a5` (vai HR; khách → đăng nhập rồi quay lại; công nhân →
+  403). Nút *🖨️ In* ở từng dòng, trong phiếu, hồ sơ → *Công & lương* (cả khoán), hoặc tick chọn → *In N phiếu* (không
+  chọn = mọi phiếu đang xem). Mẫu: đầu phiếu công ty (tên / địa chỉ / MST / ĐT / logo từ Company mặc định; site_config
+  `ns_in_ten_cong_ty` ghi đè tên in) · PHIẾU LƯƠNG tháng, số phiếu, dấu *Đã duyệt* / *Tạm tính* · họ tên, mã, bộ phận,
+  hình thức · 4 chỉ số (ngày SX, ngày công, làm thêm / số mã hàng, lương cơ bản / lương SP) · hai bảng *thu nhập* /
+  *khấu trừ* (lý do phạt) + hai dòng tổng thẳng hàng · **THỰC NHẬN** + **bằng chữ** + chuyển khoản / tiền mặt · khoán:
+  bảng sản lượng (mã, cách làm, số lượng, đơn giá, thành tiền; làm theo giờ; dòng chưa có giá tô đỏ) + dòng *phụ trội
+  Chủ nhật / ngày lễ* để cộng ra đúng lương sản phẩm · khổ A4: chấm công / thu nhập từng ngày (3 cột, ngày Chủ nhật / lễ
+  tô) · chữ ký Người lập biểu, Kế toán, Giám đốc, Người nhận lương · phiếu nháp có dấu chìm **TẠM TÍNH**. Khổ **A4** = 1
+  phiếu / trang, đủ chi tiết; **A5** = 2 phiếu / tờ A4 (đường cắt), bản gọn. Số trên phiếu in lấy từ CÙNG view-model với
+  `/ns` và `/phieuluong`.
+
+Test: `scripts/test-xuly.py` (quyền, phiếu nháp / đã duyệt / huỷ, số sai, tháng 2, trùng, chưa migrate, lỗi từng phiếu
+lùi savepoint), `scripts/test-inphieu.py` (bằng chữ 27 số mẫu, số liệu từng phiếu, trang: quyền, thứ tự, khổ, thoát
+HTML), `scripts/test-giaodien.mjs` (gõ ngày SX từng dòng / cả tháng, chọn dòng, In mở đúng phiếu, Duyệt, HR User không
+thấy nút Duyệt, công nhân 403); in thử ra PDF bằng Chromium: A4 đúng 1 trang / phiếu, A5 đúng 2 phiếu / trang; thử phá
+19/19.
 
 ## Quy chế lương 09/TB-HGC (áp dụng 01/11/2026) — rà soát 01/12/2026
 

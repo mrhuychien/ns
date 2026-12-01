@@ -42,6 +42,7 @@ M = F.nap_ns()
 W_NS = F.nap("ns.www.ns", os.path.join(F.GOC, "ns", "www", "ns.py"))
 W_PL = F.nap("ns.www.phieuluong", os.path.join(F.GOC, "ns", "www", "phieuluong.py"))
 W_VL = F.nap("ns.www.vaoluong", os.path.join(F.GOC, "ns", "www", "vaoluong.py"))
+W_IN = F.nap("ns.www.inphieuluong", os.path.join(F.GOC, "ns", "www", "inphieuluong.py"))
 PUB = os.path.join(F.GOC, "ns", "public", "ns")
 GOI = []
 
@@ -62,6 +63,7 @@ def seed():
     D = date
     for r, d in (("System Manager", 1), ("HR Manager", 1), ("HR User", 1), ("SX Vao Hop", 0)):
         F.them("Role", r, role_name=r, desk_access=d)
+    F.CONF["ns_in_ten_cong_ty"] = "Công ty Cổ phần Hoàng Giang"       # tên in trên đầu phiếu lương (/inphieuluong)
     F.them_user("ql@x", ["HR Manager"], full_name="Chị Quản Lý")
     F.them_user("hr@x", ["HR User"], full_name="Anh Nhân Sự")
     F.them_user("an@x", ["SX Vao Hop"], username="0912345678", mobile_no="0912345678", full_name="Nguyễn Thị An")
@@ -219,6 +221,18 @@ class H(BaseHTTPRequestHandler):
             html = ENV.get_template("ns.html" if p == "/ns" else "phieuluong.html").render(
                 frappe=fr, **ctx)
             return self._gui(200, html)
+        if p == "/inphieuluong":                  # trang in phiếu lương (tự chứa)
+            F.dang_nhap(self._user())
+            fr.form_dict = F.Doc(q)
+            fr.local.flags.redirect_location = None
+            ctx = F.Doc()
+            try:
+                W_IN.get_context(ctx)
+            except F.Redirect:
+                return self._gui(302, "", them={"Location": fr.local.flags.redirect_location})
+            except F.PermissionError as e:
+                return self._gui(403, f"<!doctype html><title>403</title><h1 id='cam'>{e}</h1>")
+            return self._gui(200, ENV.get_template("inphieuluong.html").render(frappe=fr, **ctx))
         if p == "/vaoluong":
             F.dang_nhap(self._user())
             fr.form_dict = F.Doc(q)

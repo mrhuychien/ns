@@ -4,7 +4,7 @@ Mỗi phiếu kèm `xem` — view model phiếu lương dựng chung ở `ns.api
 các khoản → tổng thu nhập → trừ → thực nhận, sản phẩm trong tháng, từng ngày, lỗi phạt). Tab Công & lương vẽ từ
 `xem`; trang công nhân `/phieuluong` vẽ từ đúng view model đó.
 """
-from urllib.parse import quote, urlencode
+from urllib.parse import quote
 
 import frappe
 from frappe.utils import cint
@@ -13,7 +13,11 @@ from ns.api import guard
 from ns.api.phieu import chon_phieu, phieu_khoan, phieu_nhat
 from ns.api.phieu_luong import DT_KHOAN, DT_NHAT, lay_doc, xem_doc
 
-IN_FORMAT_NHAT = "Phiếu lương công nhật"
+
+
+def url_in(loai, name):
+    """Trang in phiếu lương của app (ns/www/inphieuluong — mẫu 01/12/2026), khổ A4 đủ chi tiết; cả công nhật lẫn khoán."""
+    return f"/inphieuluong?loai={loai}&names={quote(name, safe='')}&kho=a4"
 
 
 @frappe.whitelist()
@@ -29,15 +33,13 @@ def thang(employee, thang, nam):
         out["phieu"].append({
             "loai": "Nhật", "doctype": DT_NHAT, "name": doc.name, "docstatus": cint(doc.docstatus),
             "trung": trung_nhat, "xem": xem_doc(doc),
-            "in_url": "/printview?" + urlencode({"doctype": DT_NHAT, "name": doc.name, "format": IN_FORMAT_NHAT,
-                                                 "no_letterhead": 0}),
-            "desk_url": f"/app/salaryday/{quote(doc.name)}",
+            "in_url": url_in("nhat", doc.name), "desk_url": f"/app/salaryday/{quote(doc.name)}",
         })
     if r_khoan:
         doc = lay_doc(DT_KHOAN, r_khoan.name)
         out["phieu"].append({
             "loai": "Khoán", "doctype": DT_KHOAN, "name": doc.name, "docstatus": cint(doc.docstatus),
             "trung": trung_khoan, "xem": xem_doc(doc),
-            "in_url": None, "desk_url": f"/app/sx-phieu-luong/{quote(doc.name)}",
+            "in_url": url_in("khoan", doc.name), "desk_url": f"/app/sx-phieu-luong/{quote(doc.name)}",
         })
     return out
