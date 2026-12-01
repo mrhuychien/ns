@@ -272,6 +272,28 @@ Thẻ in trước bản này (QR là `/phieuluong` trơn hoặc `?the=`) vẫn d
 quét là vào thì in lại thẻ từ **🔗 Link đăng nhập → 🖨️ In thẻ** (thẻ không có mật khẩu — ghi "mật khẩu đang dùng"),
 hoặc chỉ cần gửi link qua Zalo.
 
+## Đưa phiếu lương công nhật (`SalaryDay`) vào code ns — đang làm (01/12/2026)
+
+Yêu cầu: "viết lại phần phiếu lương công nhật vào app ns". Chốt cách làm: **ns nhận luôn DocType `SalaryDay`** — giữ
+nguyên tên, dữ liệu, mã `PLC-…`, `/chamcong2` (vẫn ghi công như cũ); DocType + bảng con thành của app ns (quản lý bằng
+git, không còn tạo tay trong DB, module Projects → NS); công thức nằm trong controller, **luôn tính ở máy chủ** — bỏ
+Client Script, bỏ công tắc P1.
+
+**Bước 1 — xuất cấu trúc đang chạy** (đúng từng field; thiếu field nào là field đó biến khỏi phiếu sau migrate):
+
+```bash
+cd ~/frappe-bench/apps/ns && git pull && cd ~/frappe-bench
+bench --site site1.local execute ns.setup.xuat_salaryday.run      # chỉ đọc → ~/frappe-bench/salaryday_export.json
+```
+
+Tệp gồm DocType `SalaryDay` + mọi bảng con (đủ field / quyền / cách đặt tên), cột trong bảng DB, Custom Field / Property
+Setter / Custom DocPerm, mẫu in, Client Script, Server Script, Report gắn `SalaryDay`; Web Page dùng `SalaryDay` chỉ ghi
+tên + field đang dùng (không xuất mã trang); thống kê số phiếu. **Không có dữ liệu lương.** `scripts/test-xuat.py` canh:
+đủ (cả bảng con lồng nhau), chỉ đọc, không lộ mã trang / dữ liệu lương.
+
+**Bước 2** (sau khi có tệp): DocType trong `ns/ns/doctype/` khớp đúng tệp, controller tính lương, patch chuyển đổi (tắt
+Client Script), cập nhật test — rồi `migrate`.
+
 ## Icon NS ngoài trang chủ Desk
 
 Trang chủ Desk (`/desk`) có icon **NS** (logo xanh) cạnh icon SX; màn Apps có ô **Nhân sự**. Bấm vào → trang chủ app
