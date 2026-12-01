@@ -1,4 +1,5 @@
-"""SalaryDay thuộc app ns (01/12/2026) — DocType chép NGUYÊN từ site, controller tính lương, patch chuyển đổi.
+"""SalaryDay (+ bảng con) và danh mục lỗi phạt SalaryLoiPhat thuộc app ns (01/12/2026) — DocType chép NGUYÊN từ site,
+controller tính lương, patch chuyển đổi, chặn migrate khi site lệch.
 
 Đổi chủ một DocType đang chứa 377 phiếu lương: sai một thuộc tính là sau `bench migrate` field biến khỏi phiếu, bảng con
 đổi kiểu cột, /chamcong2 ghi vào field không còn, hoặc tiền không ai tính. Canh:
@@ -63,8 +64,8 @@ def chuan_hoa(r):
 
 
 print("-- tệp DocType của ns = định nghĩa trên site --")
-kiem("đủ 3 DocType: SalaryDay + bảng con SalaryDayDetail (chấm công) + SalaryPhat (lỗi phạt)",
-     list(SHIP) == ["SalaryDay", "SalaryDayDetail", "SalaryPhat"], str(list(SHIP)))
+kiem("đủ 4 DocType: SalaryDay + bảng con SalaryDayDetail (chấm công) + SalaryPhat (lỗi phạt) + danh mục SalaryLoiPhat",
+     list(SHIP) == ["SalaryDay", "SalaryDayDetail", "SalaryPhat", "SalaryLoiPhat"], str(list(SHIP)))
 for d in SITE["doctype"]:
     s = SHIP[d["name"]]
     kiem(f"{d['name']}: từng field, từng thuộc tính, đúng thứ tự ({len(d['fields'])} field)",
@@ -102,9 +103,18 @@ tat_ca = {f["fieldname"] for s in SHIP.values() for f in s["fields"]}
 for w in SITE["web_page_dung"]:
     kiem(f"trang /{w['route']} ({w['name']}): mọi field SalaryDay trang dùng đều còn ({len(w['field_dung'])})",
          set(w["field_dung"]) <= tat_ca, str(sorted(set(w["field_dung"]) - tat_ca)))
-kiem("SalaryPhat vẫn trỏ danh mục lỗi phạt SalaryLoiPhat (DocType tạo tay trên site — giữ nguyên, chưa đưa vào ns)",
-     SITE["link_ngoai"] == ["SalaryLoiPhat"] and next(f for f in SHIP["SalaryPhat"]["fields"]
-                                                   if f["fieldname"] == "loiphat")["options"] == "SalaryLoiPhat")
+kiem("SalaryPhat.loiphat vẫn trỏ danh mục SalaryLoiPhat — nay cũng thuộc ns: không còn DocType tạo tay nào ngoài ns được "
+     "trỏ tới (DocType khác được trỏ tới đều của app: Employee, Company…)",
+     SITE["link_ngoai"] == [] and next(f for f in SHIP["SalaryPhat"]["fields"]
+                                       if f["fieldname"] == "loiphat")["options"] == "SalaryLoiPhat"
+     and all(not x["custom"] for x in SITE["lien_ket"] if x["name"] not in SHIP), str(SITE["link_ngoai"]))
+sl = SHIP["SalaryLoiPhat"]
+kiem("SalaryLoiPhat: danh mục thường (không bảng con, không nộp duyệt), cách đặt tên giữ như site (không autoname → mã "
+     "ngẫu nhiên như cũ), cho đổi tên; Lỗi phạt bắt buộc + hiện trong danh sách; Phạt tiền, Vô hiệu hóa, Ghi chú",
+     not sl.get("istable") and not sl.get("is_submittable") and "autoname" not in sl and sl.get("allow_rename") == 1
+     and [(f["fieldname"], f["fieldtype"], f.get("reqd"), f.get("in_list_view")) for f in sl["fields"]]
+     == [("loiphat", "Data", 1, 1), ("phattien", "Currency", None, None), ("vohieuhoa", "Check", None, None),
+         ("ghichu", "Data", None, None)], str([f["fieldname"] for f in sl["fields"]]))
 
 print("\n-- công cụ dựng tái tạo đúng tệp đang ship --")
 kiem("scripts/nap_salaryday.py dựng lại từ bản gốc ra ĐÚNG từng tệp JSON",
@@ -114,9 +124,18 @@ for d in SITE["doctype"]:
     kiem(f"controller {NAP.scrub(d['name'])}.py có class {NAP.ten_lop(d['name'])} (Frappe tìm đúng tên này)",
          f"class {NAP.ten_lop(d['name'])}(Document)" in open(p, encoding="utf-8").read()
          and os.path.exists(os.path.join(os.path.dirname(p), "__init__.py")))
-kiem("mẫu controller trong công cụ dựng = tệp controller đang ship (dựng lại không sinh bản khác)",
-     NAP.controller("SalaryDay", 0) == open(os.path.join(GOC, "ns", "ns", "doctype", "salaryday", "salaryday.py"),
-                                            encoding="utf-8").read())
+kiem("mẫu controller trong công cụ dựng = từng tệp controller đang ship (dựng lại không sinh bản khác)",
+     all(NAP.controller(d["name"], d.get("istable")) == open(os.path.join(GOC, "ns", "ns", "doctype", NAP.scrub(d["name"]),
+                                                                          f"{NAP.scrub(d['name'])}.py"),
+                                                             encoding="utf-8").read() for d in SITE["doctype"]))
+ct_lp = open(os.path.join(GOC, "ns", "ns", "doctype", "salaryloiphat", "salaryloiphat.py"), encoding="utf-8").read()
+kiem("controller danh mục lỗi phạt KHÔNG tính lương (không validate, không gọi tinh_lai)",
+     "tinh_lai" not in ct_lp and "def validate" not in ct_lp)
+cn, bo, thieu = NAP.chon(SITE["doctype"] + [{"name": "SalaryKhac", "fields": []}])
+kiem("công cụ dựng chỉ nhận SalaryDay + SalaryLoiPhat (cùng bảng con); DocType khác trong tệp xuất → bỏ qua",
+     [d["name"] for d in cn] == list(SHIP) and bo == ["SalaryKhac"] and not thieu, f"{[d['name'] for d in cn]} {bo}")
+kiem("… tệp xuất cũ (chưa có SalaryLoiPhat) → báo thiếu, không tự bỏ DocType đang ship",
+     NAP.chon(SITE["doctype"][:3])[2] == ["SalaryLoiPhat"])
 
 print("\n-- controller tính lương lúc validate --")
 fr = F.cai()
@@ -186,7 +205,8 @@ kiem("tinh_lai_nhap lưu được khi DocType thuộc ns (không cần bật P1)
 
 print("\n-- patch chuyển đổi --")
 F.bang("Client Script").update({"SalaryDay": {"name": "SalaryDay", "dt": "SalaryDay", "enabled": 1},
-                                 "Employee-form": {"name": "Employee-form", "dt": "Employee", "enabled": 1}})
+                                 "Employee-form": {"name": "Employee-form", "dt": "Employee", "enabled": 1},
+                                 "LoiPhat-form": {"name": "LoiPhat-form", "dt": "SalaryLoiPhat", "enabled": 1}})
 F.bang("DocType")["SalaryDay"]["module"] = "Projects"
 out = io.StringIO()
 with redirect_stdout(out):
@@ -197,8 +217,10 @@ F.bang("DocType")["SalaryDay"]["module"] = "NS"
 out = io.StringIO()
 with redirect_stdout(out):
     PA.execute()
-kiem("đã thuộc ns → tắt Client Script SalaryDay (không xoá), không đụng Client Script khác; in lệnh tính lại phiếu nháp",
+kiem("đã thuộc ns → tắt Client Script SalaryDay (không xoá), không đụng Client Script khác — kể cả của danh mục lỗi "
+     "phạt (không tính lương); in lệnh tính lại phiếu nháp",
      F.bang("Client Script")["SalaryDay"]["enabled"] == 0 and F.bang("Client Script")["Employee-form"]["enabled"] == 1
+     and F.bang("Client Script")["LoiPhat-form"]["enabled"] == 1
      and "Đã tắt Client Script: SalaryDay" in out.getvalue() and "tinh_lai_nhap" in out.getvalue(), out.getvalue())
 out = io.StringIO()
 with redirect_stdout(out):

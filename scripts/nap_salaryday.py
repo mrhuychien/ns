@@ -1,8 +1,9 @@
-"""Dựng DocType SalaryDay (+ bảng con) của app ns từ tệp xuất của site — bước 2 của "đưa phiếu lương công nhật vào code
-ns" (01/12/2026). Tệp xuất: `bench --site site1.local execute ns.setup.xuat_salaryday.run`.
+"""Dựng DocType SalaryDay (+ bảng con) và danh mục lỗi phạt SalaryLoiPhat của app ns từ tệp xuất của site — "đưa phiếu
+lương công nhật vào code ns" (01/12/2026). Tệp xuất: `bench --site site1.local execute ns.setup.xuat_salaryday.run`.
 
     python3 scripts/nap_salaryday.py <salaryday_export.json>
 
+Chỉ nhận DocType trong NHAN (cùng bảng con của chúng); DocType khác có trong tệp (tạo tay, được trỏ tới) → in "bỏ qua".
 Ghi `ns/ns/doctype/<scrub>/<scrub>.json` theo ĐÚNG cách Frappe tự xuất DocType ra tệp (DocType.before_export +
 strip_default_fields của frappe/modules/export_file.py): bỏ ô rỗng / 0 (danh sách thì giữ), bỏ ô mặc định của dòng con
 (name, parent, idx, owner…), field_order theo thứ tự field. Chỉ đổi đúng ba chỗ: custom 1 → bỏ (0), module Projects → NS,
@@ -24,6 +25,8 @@ MODULE = "NS"
 O_MAC_DINH = ("doctype", "name", "owner", "creation", "modified", "modified_by", "docstatus", "idx")   # frappe.model.default_fields
 O_DONG_CON = ("parent", "parentfield", "parenttype")                                                 # child_table_fields
 BANG_CON = ("fields", "permissions", "actions", "links", "states")
+NHAN = ("SalaryDay", "SalaryLoiPhat")      # DocType ns nhận từ site (kèm bảng con của chúng)
+KIEU_BANG = ("Table", "Table MultiSelect")
 
 
 def scrub(ten):
@@ -57,6 +60,16 @@ def doctype_ns(d):
 
 
 def controller(ten, la_bang_con):
+    if ten != "SalaryDay" and not la_bang_con:
+        return f'''from frappe.model.document import Document
+
+
+class {ten_lop(ten)}(Document):
+    """Danh mục dùng cho phiếu lương công nhật (lỗi phạt — dòng SalaryPhat của phiếu trỏ tới) — định nghĩa chép nguyên từ
+    site (scripts/nap_salaryday.py). Không tính gì: tiền phạt của phiếu là số lượng × giá tiền trên dòng phiếu."""
+
+    pass
+'''
     if la_bang_con:
         return f'''from frappe.model.document import Document
 
@@ -95,11 +108,35 @@ class {ten_lop(ten)}(Document):
 '''
 
 
+def chon(ds_xuat):
+    """DocType sẽ nhận: NHAN + bảng con của chúng (đệ quy), theo thứ tự trong tệp xuất. Trả (nhận, bỏ qua, thiếu)."""
+    theo_ten = {d["name"]: d for d in ds_xuat}
+    nhan = []
+
+    def them(n):
+        if n in nhan or n not in theo_ten:
+            return
+        nhan.append(n)
+        for f in theo_ten[n]["fields"]:
+            if f.get("fieldtype") in KIEU_BANG and f.get("options"):
+                them(f["options"])
+
+    for n in NHAN:
+        them(n)
+    return ([d for d in ds_xuat if d["name"] in nhan], [d["name"] for d in ds_xuat if d["name"] not in nhan],
+            [n for n in NHAN if n not in theo_ten])
+
+
 def main(tep):
     J = json.load(open(tep, encoding="utf-8"))
-    ds = J["doctype"]
-    if not ds or ds[0]["name"] != "SalaryDay":
+    if not J.get("doctype") or J["doctype"][0]["name"] != "SalaryDay":
         sys.exit("Tệp không phải bản xuất SalaryDay (ns.setup.xuat_salaryday.run).")
+    ds, bo, thieu = chon(J["doctype"])
+    if thieu:
+        print(f"⚠ tệp xuất không có: {', '.join(thieu)} — xuất lại bằng bản ns mới (lấy kèm DocType được trỏ tới)")
+    if bo:
+        print(f"bỏ qua (không nhận vào ns): {', '.join(bo)}")
+    ten_nhan = [d["name"] for d in ds]
     for d in ds:
         thu_muc = os.path.join(DOCTYPE_DIR, scrub(d["name"]))
         os.makedirs(thu_muc, exist_ok=True)
@@ -112,16 +149,24 @@ def main(tep):
                     f.write(noi_dung)
         print(f"{d['name']}: {len(d['fields'])} field → {os.path.relpath(thu_muc, GOC)}")
     # Bản gốc của site cho test: định nghĩa nguyên văn, cột DB, field mà các Web Page dùng (không mã trang)
-    goc = {"_": "Định nghĩa SalaryDay + bảng con CHÉP NGUYÊN từ site (ns.setup.xuat_salaryday.run) — test so tệp ns với nó",
-           "xuat_luc": J.get("xuat_luc"), "doctype": ds, "cot_db": J["cot_db"],
+    goc = {"_": "Định nghĩa SalaryDay + bảng con + SalaryLoiPhat CHÉP NGUYÊN từ site (ns.setup.xuat_salaryday.run) — test so "
+                "tệp ns với nó",
+           "xuat_luc": J.get("xuat_luc"), "doctype": ds, "cot_db": {n: J["cot_db"][n] for n in ten_nhan},
            "web_page_dung": [{k: w.get(k) for k in ("name", "route", "published", "field_dung")}
                              for w in J.get("web_page_dung") or [] if isinstance(w, dict)],
            "client_script": [{k: c.get(k) for k in ("name", "dt", "view", "enabled")}
                              for c in J.get("client_script") or [] if isinstance(c, dict)],
-           "custom_docperm_role": sorted({p.get("role") for p in J.get("custom_docperm") or [] if isinstance(p, dict)}),
+           "custom_docperm_role": {n: sorted({p.get("role") for p in J.get("custom_docperm") or []
+                                              if isinstance(p, dict) and p.get("parent") == n})
+                                   for n in ten_nhan},
+           "lien_ket": [{k: x.get(k) for k in ("name", "tu", "custom", "module")} for x in J.get("lien_ket") or []
+                        if isinstance(x, dict)],
+           # DocType tạo tay mà tệp ns trỏ tới nhưng ns KHÔNG nhận (còn nằm trong DB của site)
            "link_ngoai": sorted({f["options"] for d in ds for f in d["fields"]
                                  if f.get("fieldtype") == "Link" and f.get("options") and
-                                 re.match(r"^Salary", f["options"]) and f["options"] not in {x["name"] for x in ds}})}
+                                 re.match(r"^Salary", f["options"]) and f["options"] not in ten_nhan}
+                                | {x["name"] for x in J.get("lien_ket") or []
+                                   if isinstance(x, dict) and x.get("custom") and x.get("name") not in ten_nhan})}
     with open(FIXTURE, "w", encoding="utf-8") as f:
         f.write(json.dumps(goc, indent=1, sort_keys=True, ensure_ascii=False) + "\n")
     print(f"bản gốc của site → {os.path.relpath(FIXTURE, GOC)}")
