@@ -82,6 +82,7 @@ ns/
   ns/doctype/ns_giay_to    bảng con Giấy tờ (Employee.ns_giay_to)
   ns/doctype/ns_su_kien    sự kiện timeline, NSSK-.#####
   ns/doctype/ns_ma_dang_nhap   mã link đăng nhập một chạm (mỗi tài khoản một bản ghi; mã mã hoá + SHA-256)
+  ns/doctype/salaryday · salarydaydetail · salaryphat   phiếu lương công nhật (chép nguyên từ site 01/12/2026) — controller tính lương
   fixtures/custom_field.json   11 Custom Field ns_* trên Employee (insert_after vn_province) — gồm ns_tai_khoan
   www/ns.py · www/ns.html  context bridge NS_CONTEXT + import map (cache-bust) + build handshake
   www/phieuluong.py/.html  trang công nhân /phieuluong (Guest → /login?redirect-to=/phieuluong)
@@ -114,6 +115,9 @@ cache shared module). Mỗi lần đổi route/shell: tăng `BUILD` trong `publi
 của trang dùng nó (`scripts/test-importmap.py` bắt thiếu).
 
 ## P1 — tính lại `SalaryDay` phía server (§7)
+
+> Từ 01/12/2026 `SalaryDay` thuộc app ns (mục trên): controller luôn tính, **không cần bật P1** — quy trình bật bên dưới
+> chỉ còn ý nghĩa cho site chưa migrate. `doi_chieu` / `tinh_lai_nhap` vẫn dùng được.
 
 **Vì sao**: công thức lương công nhật đang nằm trong Client Script — chỉ chạy khi mở phiếu trên Desk và bấm Lưu (thâm
 niên còn phải bấm Lưu **2 lần**: hai `frappe.call` tra công tháng trước trả về sau khi lưu xong). `/chamcong2` ghi công
@@ -272,27 +276,43 @@ Thẻ in trước bản này (QR là `/phieuluong` trơn hoặc `?the=`) vẫn d
 quét là vào thì in lại thẻ từ **🔗 Link đăng nhập → 🖨️ In thẻ** (thẻ không có mật khẩu — ghi "mật khẩu đang dùng"),
 hoặc chỉ cần gửi link qua Zalo.
 
-## Đưa phiếu lương công nhật (`SalaryDay`) vào code ns — đang làm (01/12/2026)
+## Phiếu lương công nhật (`SalaryDay`) thuộc app ns (01/12/2026)
 
-Yêu cầu: "viết lại phần phiếu lương công nhật vào app ns". Chốt cách làm: **ns nhận luôn DocType `SalaryDay`** — giữ
-nguyên tên, dữ liệu, mã `PLC-…`, `/chamcong2` (vẫn ghi công như cũ); DocType + bảng con thành của app ns (quản lý bằng
-git, không còn tạo tay trong DB, module Projects → NS); công thức nằm trong controller, **luôn tính ở máy chủ** — bỏ
-Client Script, bỏ công tắc P1.
+Yêu cầu: "viết lại phần phiếu lương công nhật vào app ns". Trước đây `SalaryDay` (+ bảng con `SalaryDayDetail` — chấm công,
+`SalaryPhat` — lỗi phạt) là custom DocType tạo tay trên Desk (module Projects), công thức nằm trong Client Script (chỉ chạy
+khi mở phiếu trên Desk và bấm Lưu). Nay:
 
-**Bước 1 — xuất cấu trúc đang chạy** (đúng từng field; thiếu field nào là field đó biến khỏi phiếu sau migrate):
+- **Định nghĩa trong code ns** (`ns/ns/doctype/salaryday`, `salarydaydetail`, `salaryphat`), **chép nguyên từ site**:
+  dựng bằng `scripts/nap_salaryday.py` từ tệp xuất của `ns.setup.xuat_salaryday.run` (01/12/2026: 51 + 3 + 6 field, 377
+  phiếu). Chỉ đổi module Projects → NS và bỏ "custom"; tên, field, thứ tự, quyền, naming series `PLC`, nộp duyệt, các
+  `fetch_from` từ hồ sơ (lương cơ bản, bảo hiểm, hỗ trợ, tài khoản ngân hàng) **giữ nguyên**. Dữ liệu ở nguyên bảng cũ — không
+  chuyển dữ liệu. Quyền chỉnh ở Role Permission Manager (Custom DocPerm), mẫu in "Phiếu lương công nhật" giữ nguyên.
+- **Tiền luôn tính ở máy chủ**: controller `SalaryDay.validate` → `ns.salaryday.tinh_lai` mỗi lần phiếu được lưu từ bất cứ
+  đâu (Desk, `/chamcong2`, `/chamcong`, `/luong`, API) — không cần mở phiếu bấm Lưu, thâm niên ra ngay lần lưu đầu, ngày lễ
+  tính như Chủ nhật. Công thức đã kiểm bằng chính Client Script của site (mục P1 bên dưới). Gặp dữ liệu lạ thì **không chặn
+  lưu công** (ghi Error Log + báo trên form). Không còn công tắc P1.
+- **Client Script `SalaryDay` bị tắt** khi migrate (patch `ns.patches.salaryday_thanh_cua_ns` — chỉ tắt, không xoá; chỉ khi
+  DocType đã chuyển xong).
+- `/chamcong2`, `/chamcong`, `/luong` (Web Page trong DB) **giữ nguyên** — mọi field chúng dùng đều còn (test kiểm).
+- Danh mục lỗi phạt `SalaryLoiPhat` (bảng `SalaryPhat` trỏ tới) vẫn là DocType tạo tay trên site — chưa đưa vào ns.
+- Từ nay DocType không sửa được trên Desk (đã là DocType của app): thêm field → Customize Form (Custom Field), hoặc sửa
+  code ns. Site đổi DocType → xuất lại → `python3 scripts/nap_salaryday.py <tệp>` → test.
+
+**Cập nhật lên site:**
 
 ```bash
 cd ~/frappe-bench/apps/ns && git pull && cd ~/frappe-bench
-bench --site site1.local execute ns.setup.xuat_salaryday.run      # chỉ đọc → ~/frappe-bench/salaryday_export.json
+bench --site site1.local migrate      # nạp DocType (Projects → NS) + patch tắt Client Script
+bench restart
+# tính lại phiếu NHÁP tháng đang chạy theo công thức máy chủ — xem trước rồi lưu:
+bench --site site1.local execute ns.salaryday.tinh_lai_nhap --kwargs "{'thang':12,'nam':2026}"
+bench --site site1.local execute ns.salaryday.tinh_lai_nhap --kwargs "{'thang':12,'nam':2026,'luu':1}"
 ```
 
-Tệp gồm DocType `SalaryDay` + mọi bảng con (đủ field / quyền / cách đặt tên), cột trong bảng DB, Custom Field / Property
-Setter / Custom DocPerm, mẫu in, Client Script, Server Script, Report gắn `SalaryDay`; Web Page dùng `SalaryDay` chỉ ghi
-tên + field đang dùng (không xuất mã trang); thống kê số phiếu. **Không có dữ liệu lương.** `scripts/test-xuat.py` canh:
-đủ (cả bảng con lồng nhau), chỉ đọc, không lộ mã trang / dữ liệu lương.
-
-**Bước 2** (sau khi có tệp): DocType trong `ns/ns/doctype/` khớp đúng tệp, controller tính lương, patch chuyển đổi (tắt
-Client Script), cập nhật test — rồi `migrate`.
+Kiểm: Desk → SalaryDay → *Module* = NS; mở một phiếu nháp, sửa ô công trên `/chamcong2` → phiếu đã đúng tiền không cần bấm
+Lưu. `scripts/test-salaryday-doctype.py` canh: tệp ns = định nghĩa site từng thuộc tính, mọi cột DB còn field, field các
+Web Page dùng còn đủ, controller tính / không chặn lưu, hook P1 cũ nhường controller, patch chỉ tắt Client Script của
+SalaryDay khi DocType đã chuyển; thử phá 12/12.
 
 ## Icon NS ngoài trang chủ Desk
 

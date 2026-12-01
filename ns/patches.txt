@@ -2,3 +2,4 @@
 
 [post_model_sync]
 ns.patches.them_icon_ns_vao_bo_cuc
+ns.patches.salaryday_thanh_cua_ns

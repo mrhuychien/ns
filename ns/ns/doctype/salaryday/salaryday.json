@@ -1,0 +1,377 @@
+{
+ "actions": [],
+ "allow_rename": 1,
+ "autoname": "naming_series:",
+ "creation": "2026-05-02 15:30:09.396231",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "title",
+  "naming_series",
+  "company",
+  "ngay",
+  "month",
+  "year",
+  "status",
+  "br3",
+  "tinhthuongthamnien",
+  "thamnienthangnay",
+  "thamnienthangtruoc",
+  "thamnienthangtruocnua",
+  "thuongthamnien",
+  "employee_detail",
+  "employee",
+  "employee_name",
+  "department",
+  "luongcoban",
+  "luongck",
+  "taikhoan",
+  "nganhang",
+  "chutaikhoan",
+  "column_break_9",
+  "ngaysanxuat",
+  "congngay",
+  "lamthem",
+  "ancatoi",
+  "user",
+  "start_date",
+  "end_date",
+  "column_break_5",
+  "chamcong",
+  "working_hours",
+  "bangghiloiphat",
+  "break1",
+  "thunhap_cot",
+  "luongngaycong",
+  "luonglamthem",
+  "anca",
+  "chuyencan",
+  "hotrongaycong",
+  "hotro",
+  "thuongkhac",
+  "tongtien",
+  "khautru_cot",
+  "baohiem",
+  "tienphat",
+  "tongkhautru",
+  "section_break_18",
+  "luongthucnhan",
+  "amended_from"
+ ],
+ "fields": [
+  {
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "label": "Title"
+  },
+  {
+   "fieldname": "naming_series",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Series",
+   "options": "PLC",
+   "reqd": 1
+  },
+  {
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "label": "Company",
+   "options": "Company"
+  },
+  {
+   "fieldname": "ngay",
+   "fieldtype": "Date",
+   "label": "Ngày"
+  },
+  {
+   "fieldname": "month",
+   "fieldtype": "Int",
+   "in_list_view": 1,
+   "in_preview": 1,
+   "in_standard_filter": 1,
+   "label": "Tháng"
+  },
+  {
+   "fieldname": "year",
+   "fieldtype": "Int",
+   "label": "Năm"
+  },
+  {
+   "fieldname": "status",
+   "fieldtype": "Select",
+   "label": "Status",
+   "options": "Dự thảo\nĐã duyệt\nĐã chi trả"
+  },
+  {
+   "fieldname": "br3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "tinhthuongthamnien",
+   "fieldtype": "Check",
+   "label": "Tính thưởng thâm niên cuối năm"
+  },
+  {
+   "fieldname": "thamnienthangnay",
+   "fieldtype": "Currency",
+   "label": "Thâm niên tháng này"
+  },
+  {
+   "fieldname": "thamnienthangtruoc",
+   "fieldtype": "Currency",
+   "label": "Thâm niên tháng trước"
+  },
+  {
+   "fieldname": "thamnienthangtruocnua",
+   "fieldtype": "Currency",
+   "label": "Thâm niên tháng trước nữa"
+  },
+  {
+   "fieldname": "thuongthamnien",
+   "fieldtype": "Currency",
+   "label": "Tổng thưởng thâm niên"
+  },
+  {
+   "fieldname": "employee_detail",
+   "fieldtype": "Section Break",
+   "label": "Employee Detail"
+  },
+  {
+   "fieldname": "employee",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Employee",
+   "options": "Employee",
+   "reqd": 1
+  },
+  {
+   "fetch_from": "employee.employee_name",
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_preview": 1,
+   "in_standard_filter": 1,
+   "label": "Employee Name"
+  },
+  {
+   "fetch_from": "employee.department",
+   "fieldname": "department",
+   "fieldtype": "Link",
+   "label": "Department",
+   "options": "Department"
+  },
+  {
+   "fetch_from": "employee.custom_lương_cơ_bản",
+   "fieldname": "luongcoban",
+   "fieldtype": "Currency",
+   "label": "Lương cơ bản"
+  },
+  {
+   "fetch_from": "employee.custom_lương_tài_khoản",
+   "fieldname": "luongck",
+   "fieldtype": "Currency",
+   "label": "Lương chuyển khoản"
+  },
+  {
+   "fetch_from": "employee.bank_ac_no",
+   "fieldname": "taikhoan",
+   "fieldtype": "Data",
+   "label": "Tài khoản số"
+  },
+  {
+   "fetch_from": "employee.bank_name",
+   "fieldname": "nganhang",
+   "fieldtype": "Data",
+   "label": "Tại ngân hàng"
+  },
+  {
+   "fetch_from": "employee.custom_bankowner",
+   "fieldname": "chutaikhoan",
+   "fieldtype": "Data",
+   "label": "Chủ tài khoản"
+  },
+  {
+   "fieldname": "column_break_9",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "ngaysanxuat",
+   "fieldtype": "Int",
+   "label": "Ngày sản xuất"
+  },
+  {
+   "fieldname": "congngay",
+   "fieldtype": "Float",
+   "label": "Ngày công"
+  },
+  {
+   "fieldname": "lamthem",
+   "fieldtype": "Float",
+   "label": "Công làm thêm",
+   "precision": "3"
+  },
+  {
+   "default": "0",
+   "fieldname": "ancatoi",
+   "fieldtype": "Check",
+   "label": "Ăn ca tối tại công ty"
+  },
+  {
+   "fieldname": "user",
+   "fieldtype": "Link",
+   "label": "User",
+   "options": "User"
+  },
+  {
+   "fieldname": "start_date",
+   "fieldtype": "Date",
+   "label": "Start Date"
+  },
+  {
+   "fieldname": "end_date",
+   "fieldtype": "Date",
+   "label": "End Date"
+  },
+  {
+   "fieldname": "column_break_5",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "chamcong",
+   "fieldtype": "Table",
+   "label": "Bảng chấm công",
+   "options": "SalaryDayDetail"
+  },
+  {
+   "fieldname": "working_hours",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "bangghiloiphat",
+   "fieldtype": "Table",
+   "label": "Bảng ghi lỗi phạt",
+   "options": "SalaryPhat"
+  },
+  {
+   "fieldname": "break1",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "thunhap_cot",
+   "fieldtype": "Column Break",
+   "label": "Các khoản thu nhập"
+  },
+  {
+   "fieldname": "luongngaycong",
+   "fieldtype": "Currency",
+   "label": "Lương ngày công"
+  },
+  {
+   "fieldname": "luonglamthem",
+   "fieldtype": "Currency",
+   "label": "Lương làm thêm"
+  },
+  {
+   "fieldname": "anca",
+   "fieldtype": "Currency",
+   "label": "Tiền ăn ca"
+  },
+  {
+   "fieldname": "chuyencan",
+   "fieldtype": "Currency",
+   "label": "Thưởng chuyên cần"
+  },
+  {
+   "fieldname": "hotrongaycong",
+   "fieldtype": "Currency",
+   "label": "Hỗ trợ ngày công"
+  },
+  {
+   "fetch_from": "employee.custom_hỗ_trợ",
+   "fieldname": "hotro",
+   "fieldtype": "Currency",
+   "label": "Trách nhiệm/Độc hại/Xăng xe"
+  },
+  {
+   "fieldname": "thuongkhac",
+   "fieldtype": "Currency",
+   "label": "Thưởng khác"
+  },
+  {
+   "fieldname": "tongtien",
+   "fieldtype": "Currency",
+   "label": "Tổng thu nhập"
+  },
+  {
+   "fieldname": "khautru_cot",
+   "fieldtype": "Column Break",
+   "label": "Các khoản khấu trừ"
+  },
+  {
+   "fetch_from": "employee.custom_bảo_hiểm",
+   "fieldname": "baohiem",
+   "fieldtype": "Currency",
+   "label": "Tiền bảo hiểm xã hội"
+  },
+  {
+   "fieldname": "tienphat",
+   "fieldtype": "Currency",
+   "label": "Tiền phạt vi phạm"
+  },
+  {
+   "fieldname": "tongkhautru",
+   "fieldtype": "Currency",
+   "label": "Tổng khấu trừ"
+  },
+  {
+   "fieldname": "section_break_18",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "luongthucnhan",
+   "fieldtype": "Currency",
+   "label": "Lương thực nhận"
+  },
+  {
+   "fieldname": "amended_from",
+   "fieldtype": "Link",
+   "label": "Amended From",
+   "no_copy": 1,
+   "options": "SalaryDay",
+   "print_hide": 1,
+   "read_only": 1,
+   "search_index": 1
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "is_submittable": 1,
+ "links": [],
+ "modified": "2026-12-01 14:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "NS",
+ "name": "SalaryDay",
+ "naming_rule": "By \"Naming Series\" field",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "submit": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

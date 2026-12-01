@@ -351,8 +351,9 @@ kiem("… ô đổi đúng: lương ngày công 1.000.000 → 1.250.000, ăn ca 
      ("luongngaycong", 1_000_000, 1_250_000, 250_000) in r["doi"][0]["diff"]
      and ("anca", 80_000, 100_000, 20_000) in r["doi"][0]["diff"], str(r["doi"][0]["diff"]))
 r = SD.tinh_lai_nhap(11, 2026, luu=1, in_bang=False)
-kiem("lưu thật khi P1 CHƯA bật → từ chối, không ghi gì (phải đối chiếu + bật trước)",
-     "P1 chưa bật" in r.get("loi_chung", "") and F.bang("SalaryDay")["CU"]["tongtien"] == 1_080_000)
+kiem("lưu thật khi máy chủ CHƯA tính (chưa migrate, P1 cũ chưa bật) → từ chối, không ghi gì, chỉ cách migrate",
+     "chưa migrate" in r.get("loi_chung", "") and "migrate" in r.get("loi_chung", "").split("—")[-1]
+     and F.bang("SalaryDay")["CU"]["tongtien"] == 1_080_000, r.get("loi_chung", ""))
 F.CONF["ns_tinh_lai_salaryday"] = 1
 r = SD.tinh_lai_nhap(11, 2026, luu=1, in_bang=False)
 cu = F.bang("SalaryDay")["CU"]

@@ -10,10 +10,11 @@ Thấy phiếu nào:
   · Công nhân: phiếu ĐÃ DUYỆT và phiếu TẠM TÍNH (nháp, docstatus 0) — cả công khoán lẫn công nhật; phiếu nháp ghi rõ
     "Tạm tính", số còn đổi được (yêu cầu 13/11/2026: công nhân thấy phiếu tạm tính). Tắt — chỉ phiếu đã duyệt:
     `bench --site <site> set-config ns_cong_nhan_xem_nhap 0`.
-  · Công nhật (SalaryDay) nháp khi P1 CHƯA bật (`ns_tinh_lai_salaryday` ≠ 1): tiền trên phiếu chỉ được tính lại khi kế
-    toán lưu phiếu trên Desk (Client Script — SPEC §7), còn bảng chấm công thì /chamcong2 ghi ngay → phiếu kèm
-    `tien_cho_cap_nhat` để màn hình nói rõ "có thể chưa gồm ngày công mới chấm". KHÔNG tự tính lại ở đây: phòng nhân
-    sự ở /ns thấy đúng số trên phiếu — hai nơi tính là hai con số.
+  · Công nhật (SalaryDay) nháp khi máy chủ CHƯA tính (site chưa migrate bản ns có DocType SalaryDay, và P1 cũ chưa
+    bật): tiền trên phiếu chỉ được tính lại khi kế toán lưu phiếu trên Desk (Client Script — SPEC §7), còn bảng chấm
+    công thì /chamcong2 ghi ngay → phiếu kèm `tien_cho_cap_nhat` để màn hình nói rõ "có thể chưa gồm ngày công mới
+    chấm". KHÔNG tự tính lại ở đây: phòng nhân sự ở /ns thấy đúng số trên phiếu — hai nơi tính là hai con số. Từ
+    01/12/2026 SalaryDay thuộc app ns (controller tính mỗi lần lưu) → sau migrate cờ này luôn tắt.
   · Phòng nhân sự xem thay (quét thẻ / nút 👁): thấy cả phiếu tạm tính; mỗi phiếu kèm `cong_nhan_thay` (đã tắt cho công
     nhân xem nháp thì màn hình ghi "công nhân chưa thấy").
   · Phiếu đã huỷ không bao giờ.
@@ -32,7 +33,6 @@ from frappe.utils import cint, flt
 
 from ns.api import co_quyen
 from ns.api.common import la_khoan
-from ns.salaryday import bat_hook as p1_dang_bat
 from ns.api.phieu import chon_phieu, phieu_khoan, phieu_nhat
 from ns.api.phieu_luong import DT_KHOAN, DT_NHAT, lay_doc, xem_doc
 
@@ -122,9 +122,16 @@ def cong_nhan_thay(docstatus):
 
 
 def tien_cho_cap_nhat(loai, docstatus):
-    """Phiếu công nhật nháp khi P1 chưa bật: tiền chỉ tính lại khi kế toán lưu phiếu trên Desk — có thể chưa theo kịp
-    bảng chấm công (xem docstring đầu tệp)."""
-    return loai == "nhat" and cint(docstatus) == 0 and not p1_dang_bat()
+    """Phiếu công nhật nháp khi máy chủ chưa tính (chưa migrate, P1 cũ chưa bật): tiền chỉ tính lại khi kế toán lưu phiếu
+    trên Desk — có thể chưa theo kịp bảng chấm công (xem docstring đầu tệp)."""
+    return loai == "nhat" and cint(docstatus) == 0 and not _may_chu_tinh()
+
+
+def _may_chu_tinh():
+    """ns.salaryday.may_chu_tinh lấy LÚC CẦN — tiến trình chưa restart sau git pull còn bản cũ (chỉ có bat_hook)."""
+    from ns import salaryday
+
+    return (getattr(salaryday, "may_chu_tinh", None) or salaryday.bat_hook)()
 
 
 def _theo_thang(rows, f_thang, f_nam):

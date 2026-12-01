@@ -1,7 +1,7 @@
 {
  "app": "ns",
  "charts": [],
- "content": "[{\"id\": \"ns-dau\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Nhân sự RVHG</b></span>\", \"col\": 12}}, {\"id\": \"ns-tat-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Mở trang Nhân sự\", \"col\": 3}}, {\"id\": \"ns-tat-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Việc cần làm\", \"col\": 3}}, {\"id\": \"ns-tat-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bảng lương tháng\", \"col\": 3}}, {\"id\": \"ns-tat-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bổ sung hồ sơ\", \"col\": 3}}, {\"id\": \"ns-tat-5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Tài khoản xem lương\", \"col\": 3}}, {\"id\": \"ns-tat-6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Trang phiếu lương công nhân\", \"col\": 3}}, {\"id\": \"ns-tat-7\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Nhân viên\", \"col\": 3}}, {\"id\": \"ns-tat-8\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sự kiện nhân sự\", \"col\": 3}}, {\"id\": \"ns-cach\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ns-dau-2\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Tất cả chức năng</b></span>\", \"col\": 12}}, {\"id\": \"ns-the-1\", \"type\": \"card\", \"data\": {\"card_name\": \"Hồ sơ nhân sự\", \"col\": 4}}, {\"id\": \"ns-the-2\", \"type\": \"card\", \"data\": {\"card_name\": \"Danh mục\", \"col\": 4}}]",
+ "content": "[{\"id\": \"ns-dau\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Nhân sự RVHG</b></span>\", \"col\": 12}}, {\"id\": \"ns-tat-1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Mở trang Nhân sự\", \"col\": 3}}, {\"id\": \"ns-tat-2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Việc cần làm\", \"col\": 3}}, {\"id\": \"ns-tat-3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bảng lương tháng\", \"col\": 3}}, {\"id\": \"ns-tat-4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Bổ sung hồ sơ\", \"col\": 3}}, {\"id\": \"ns-tat-5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Tài khoản xem lương\", \"col\": 3}}, {\"id\": \"ns-tat-6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Trang phiếu lương công nhân\", \"col\": 3}}, {\"id\": \"ns-tat-7\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Nhân viên\", \"col\": 3}}, {\"id\": \"ns-tat-8\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Sự kiện nhân sự\", \"col\": 3}}, {\"id\": \"ns-cach\", \"type\": \"spacer\", \"data\": {\"col\": 12}}, {\"id\": \"ns-dau-2\", \"type\": \"header\", \"data\": {\"text\": \"<span class=\\\"h4\\\"><b>Tất cả chức năng</b></span>\", \"col\": 12}}, {\"id\": \"ns-the-1\", \"type\": \"card\", \"data\": {\"card_name\": \"Hồ sơ nhân sự\", \"col\": 4}}, {\"id\": \"ns-the-2\", \"type\": \"card\", \"data\": {\"card_name\": \"Danh mục\", \"col\": 4}}, {\"id\": \"ns-the-3\", \"type\": \"card\", \"data\": {\"card_name\": \"Lương\", \"col\": 4}}]",
  "creation": "2026-11-11 09:00:00.000000",
  "custom_blocks": [],
  "docstatus": 0,
@@ -83,9 +83,28 @@
    "link_type": "DocType",
    "onboard": 0,
    "type": "Link"
+  },
+  {
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Lương",
+   "link_count": 1,
+   "onboard": 0,
+   "type": "Card Break"
+  },
+  {
+   "dependencies": "",
+   "hidden": 0,
+   "is_query_report": 0,
+   "label": "Phiếu lương công nhật",
+   "link_count": 0,
+   "link_to": "SalaryDay",
+   "link_type": "DocType",
+   "onboard": 0,
+   "type": "Link"
   }
  ],
- "modified": "2026-11-30 08:00:00.000000",
+ "modified": "2026-12-01 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "NS",
  "name": "NS",

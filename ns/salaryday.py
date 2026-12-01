@@ -347,13 +347,32 @@ def tien_tung_ngay(doc, ts=None):
 
 
 def bat_hook():
+    """Chế độ cũ P1: site_config ns_tinh_lai_salaryday = 1 (trước khi SalaryDay thuộc app ns)."""
     return bool(cint(frappe.conf.get("ns_tinh_lai_salaryday")))
 
 
+CONTROLLER = "ns.ns.doctype.salaryday.salaryday"
+
+
+def la_cua_ns():
+    """DocType SalaryDay đã thuộc app ns chưa (01/12/2026: sau `bench migrate` nạp ns/ns/doctype/salaryday — module NS,
+    controller tính lương lúc validate)."""
+    try:
+        return frappe.db.get_value("DocType", "SalaryDay", "module") == "NS"
+    except Exception:
+        return False
+
+
+def may_chu_tinh():
+    """Máy chủ có tính tiền mỗi lần phiếu SalaryDay được lưu không: DocType đã thuộc ns, hoặc còn chế độ cũ P1 bật."""
+    return la_cua_ns() or bat_hook()
+
+
 def validate_hook(doc, method=None):
-    """doc_events SalaryDay.validate — chỉ chạy khi site_config ns_tinh_lai_salaryday = 1.
+    """doc_events SalaryDay.validate — chế độ cũ P1 (site_config ns_tinh_lai_salaryday = 1), cho khoảng giữa lúc kéo code
+    và lúc migrate. DocType đã thuộc ns thì controller ns/ns/doctype/salaryday đã tính → bỏ qua (không tính hai lần).
     Không throw: lỗi tính toán ghi Error Log, không chặn /chamcong2 lưu công."""
-    if not bat_hook():
+    if type(doc).__module__ == CONTROLLER or not bat_hook():
         return
     try:
         tinh_lai(doc)
@@ -419,14 +438,15 @@ def tinh_lai_nhap(thang, nam, luu=0, in_bang=True):
     bench --site site1.local execute ns.salaryday.tinh_lai_nhap --kwargs "{'thang':11,'nam':2026,'luu':1}"
         → tính lại + LƯU thật.
 
-    Hook validate chỉ tính lại một phiếu ở lần lưu kế tiếp của nó (chấm công trên /chamcong2, bấm Lưu trên Desk); lệnh
-    này đưa cả tháng về số đúng ngay để lưới lương ở /ns và trang công nhân /phieuluong thấy luôn. Chỉ phiếu nháp
-    (docstatus 0) — phiếu đã duyệt / huỷ không đụng. Lưu thật đòi P1 ĐANG BẬT (đã qua doi_chieu). Phiếu lỗi khi lưu:
-    in ra, làm tiếp phiếu khác."""
+    Máy chủ chỉ tính lại một phiếu ở lần lưu kế tiếp của nó (chấm công trên /chamcong2, bấm Lưu trên Desk); lệnh này
+    đưa cả tháng về số đúng ngay để lưới lương ở /ns và trang công nhân /phieuluong thấy luôn — chạy một lần sau khi
+    migrate SalaryDay vào ns (phiếu nháp đang mang số của Client Script cũ). Chỉ phiếu nháp (docstatus 0) — phiếu đã
+    duyệt / huỷ không đụng. Lưu thật đòi máy chủ ĐANG tính (`may_chu_tinh`: SalaryDay đã thuộc ns, hoặc P1 cũ bật) —
+    không thì lần lưu sau trên Desk Client Script lại ghi đè. Phiếu lỗi khi lưu: in ra, làm tiếp phiếu khác."""
     thang, nam, luu = cint(thang), cint(nam), cint(luu)
-    if luu and not bat_hook():
-        msg = ("P1 chưa bật — chạy doi_chieu, rồi `bench --site … set-config ns_tinh_lai_salaryday 1` + `bench restart`, "
-               "sau đó mới lưu. Không ghi gì.")
+    if luu and not may_chu_tinh():
+        msg = ("Máy chủ chưa tính lương SalaryDay: site chưa migrate bản ns có DocType SalaryDay (và P1 cũ chưa bật) — "
+               "`bench --site … migrate` + `bench restart`, sau đó mới lưu. Không ghi gì.")
         if in_bang:
             print(msg)
         return {"thang": thang, "nam": nam, "loi_chung": msg, "doi": [], "loi": [], "da_luu": False}

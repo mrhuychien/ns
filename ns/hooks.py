@@ -37,8 +37,9 @@ doc_events = {
         "after_insert": "ns.events.employee.after_insert",
         "on_update": "ns.events.employee.on_update",
     },
-    # P1 (§7): tính lại SalaryDay phía server. Hàm chỉ chạy khi site_config
-    # có ns_tinh_lai_salaryday = 1 (bật sau khi `ns.salaryday.doi_chieu` lệch = 0).
+    # SalaryDay thuộc app ns từ 01/12/2026: controller ns/ns/doctype/salaryday tính lương lúc validate. Hook P1 cũ chỉ
+    # còn cho khoảng giữa lúc kéo code và lúc migrate (site_config ns_tinh_lai_salaryday = 1); DocType đã thuộc ns thì
+    # hook tự bỏ qua (không tính hai lần).
     "SalaryDay": {
         "validate": "ns.salaryday.validate_hook",
     },

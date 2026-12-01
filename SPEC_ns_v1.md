@@ -12,7 +12,9 @@ Nguồn sự thật: `ns_dump.json` (meta + controller + thống kê, dump 24/10
   - **Công nhật** → DocType `SalaryDay` (custom DocType trong DB, module Projects, submittable, 1 phiếu/người/tháng, naming `PLC`). Công thức tính nằm **100% trong Client Script `SalaryDay`** (chạy khi save trên Desk form).
   - **Công khoán** → DocType `SX Phieu Luong` (app `sx`, tính server-side lúc validate, naming `PL-{nam}-{thang}-{employee}`). Khoán = Employee thuộc Department `Công khoán - HGC`.
 - Chấm công tay + đối chiếu máy Hikvision = **Web Page route `/chamcong2`** (bản ghi trong DB, không nằm trong app nào). Nó ghi `SalaryDay.chamcong` qua `frappe.client.save` / `frappe.client.insert`.
-- App `ns` **không đổi schema** của `SalaryDay`, `SX Phieu Luong`, bảng con của chúng. Chỉ đọc. App chỉ thêm field/DocType của riêng mình, prefix `ns_`, fieldname ASCII không dấu.
+- App `ns` **không đổi schema** của `SalaryDay`, `SX Phieu Luong`, bảng con của chúng. Chỉ đọc. *(01/12/2026, chủ xưởng
+  yêu cầu "viết lại phiếu lương công nhật vào app ns": `SalaryDay` + `SalaryDayDetail` + `SalaryPhat` thành DocType của
+  ns — định nghĩa chép nguyên từ site, schema không đổi; controller tính lương; Client Script tắt — README.)* App chỉ thêm field/DocType của riêng mình, prefix `ns_`, fieldname ASCII không dấu.
 - Mọi quyền kiểm ở server (guard trong từng whitelisted method). Ẩn nút ở client chỉ là tiện dụng.
 - Không hardcode tham số nghiệp vụ mới. Tham số lương hiện hữu (ăn ca, chuyên cần, ngày công chuẩn…) đã có trong `SX Settings` — dùng chung, không tạo bản sao.
 
