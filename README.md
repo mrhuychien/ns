@@ -50,7 +50,7 @@ Nghiệm thu nhanh: mở `https://a.rongvanghoanggia.com/ns` bằng user có rol
 Nghiệm thu phiếu lương công nhân: HR Manager vào `/ns#/tai-khoan` → **＋ Tạo tài khoản** cho 1 công nhân → màn kết quả
 có **QR to** → công nhân quét bằng điện thoại của mình → **vào thẳng phiếu lương, không gõ gì**. Bấm **📋 Sao chép link**
 → dán vào Zalo gửi công nhân → công nhân bấm là vào. Thấy phiếu lương của người đó (tháng chưa duyệt ghi *Tạm tính*),
-lịch thu nhập từng ngày (bấm một ngày → cuộn tới ngày đó), mục Khấu trừ; sửa địa chỉ thành
+mục Khấu trừ, Thực nhận, rồi lịch thu nhập từng ngày (bấm một ngày → cuộn tới ngày đó); sửa địa chỉ thành
 `/phieuluong?nv=<mã người khác>` → vẫn chỉ là phiếu của mình. Bấm link trên máy đang đăng nhập tài khoản phòng nhân sự
 → trang **hỏi trước** khi đổi tài khoản.
 
@@ -189,7 +189,14 @@ Thứ tự như phiếu giấy (thẻ Phiếu lương của sx):
 
 - **Thực nhận** (to) · ngày công / ngày SX (+ làm thêm, lương cơ bản với công nhật).
 - **Thu nhập**: các khoản cộng (chỉ khoản khác 0) → **Tổng thu nhập**.
-- **Lịch từng ngày** (ngay dưới Tổng thu nhập — yêu cầu 30/11/2026): lưới tháng T2 → CN. Khoán: mỗi ô ghi **thu nhập
+- **Khấu trừ** — luôn có, kể cả 0 đồng: **Bảo hiểm xã hội** (`bao_hiem` / `baohiem` của phiếu), **Các khoản phạt** + từng
+  lỗi ngay bên dưới (lý do, số lượng × giá), **Tổng khấu trừ**. Đúng hai khoản controller sx / Client Script cộng vào
+  tổng khấu trừ; phiếu cũ sửa tay mà tổng lệch → phần lệch hiện thành *Khấu trừ khác* (không sửa số phiếu). Màn nhân sự
+  (không phải công nhân): phiếu **nháp** chưa trừ bảo hiểm mà hồ sơ có *Bảo hiểm (mức trừ/tháng)* → nhắc kiểm trước khi
+  duyệt.
+- **Thực nhận** (= tổng thu nhập − tổng khấu trừ, số của phiếu). Công nhật thêm dòng *Trong đó chuyển khoản* (`luongck`).
+- **Lịch từng ngày** (yêu cầu 30/11/2026; từ 02/12/2026 nằm **ngay dưới Thực nhận** — đọc liền thu nhập → khấu
+  trừ → thực nhận rồi mới tới chi tiết ngày): lưới tháng T2 → CN. Khoán: mỗi ô ghi **thu nhập
   ngày** của phiếu, viết gọn (`277,4k`, `15,4tr`); ngày có sản phẩm chưa có giá tô vàng. Công nhật: ô ghi **tiền ước
   tính của ngày** (ngày công + làm thêm + ăn ca) + giờ làm thêm (`345k +2h`). Phiếu công nhật chỉ lưu tiền cả tháng → tách
   bằng **đúng công thức tháng** (`ns.salaryday.tien_tung_ngay`, đặt cạnh `tinh_lai`: cùng hằng số SX Settings, cùng ngoại
@@ -202,12 +209,6 @@ Thứ tự như phiếu giấy (thẻ Phiếu lương của sx):
   ngày / Chấm công (dừng ngay dưới đầu cột đang dính, nháy vàng); đầu mỗi ngày khoán có **↑ Lịch** để quay lên. Chạy cả
   trong modal Xem phiếu (khung cuộn riêng). Ngày lễ tính như Chủ nhật (khoán: hệ số trên dòng ngày; công nhật: theo P1)
   số đỏ như Chủ nhật, bảng ghi *tính như Chủ nhật*.
-- **Khấu trừ** — luôn có, kể cả 0 đồng: **Bảo hiểm xã hội** (`bao_hiem` / `baohiem` của phiếu), **Các khoản phạt** + từng
-  lỗi ngay bên dưới (lý do, số lượng × giá), **Tổng khấu trừ**. Đúng hai khoản controller sx / Client Script cộng vào
-  tổng khấu trừ; phiếu cũ sửa tay mà tổng lệch → phần lệch hiện thành *Khấu trừ khác* (không sửa số phiếu). Màn nhân sự
-  (không phải công nhân): phiếu **nháp** chưa trừ bảo hiểm mà hồ sơ có *Bảo hiểm (mức trừ/tháng)* → nhắc kiểm trước khi
-  duyệt.
-- **Thực nhận** (= tổng thu nhập − tổng khấu trừ, số của phiếu). Công nhật thêm dòng *Trong đó chuyển khoản* (`luongck`).
 - **Sản phẩm trong tháng** (khoán): gộp theo mã + cách làm + đơn giá; làm theo giờ mỗi mức một dòng (số GIỜ × đơn giá).
 - **Từng ngày** (khoán, D234): bảng *Sản phẩm · SL · Đơn giá · Thành tiền*, mỗi ngày một nhóm — đầu ngày (thứ, chấm ăn),
   sản phẩm của ngày (giữ thứ tự ghi, làm theo giờ xuống cuối, giá cao trước), **Cộng ngày** = thu nhập ngày của phiếu,

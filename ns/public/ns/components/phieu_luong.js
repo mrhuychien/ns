@@ -1,7 +1,8 @@
 // Phiếu lương — dựng HTML từ view model của ns.api.phieu_luong. Port thẻ Phiếu lương của app sx (D110) + từng
 // ngày (D234), thêm LỊCH từng ngày và mục KHẤU TRỪ (yêu cầu 30/11/2026). Thứ tự như phiếu giấy:
-//   Thu nhập (các khoản → Tổng thu nhập) → Lịch từng ngày (bấm một ngày → cuộn tới đúng ngày đó ở bảng Từng ngày)
-//   → Khấu trừ (bảo hiểm xã hội, các khoản phạt kèm từng lỗi, tổng khấu trừ) → Thực nhận
+//   Thu nhập (các khoản → Tổng thu nhập) → Khấu trừ (bảo hiểm xã hội, các khoản phạt kèm từng lỗi, tổng khấu trừ)
+//   → Thực nhận → Lịch từng ngày (bấm một ngày → cuộn tới đúng ngày đó ở bảng Từng ngày; 02/12/2026: chuyển từ dưới
+//   Tổng thu nhập xuống dưới Thực nhận — đọc liền một mạch thu nhập → khấu trừ → thực nhận rồi mới tới chi tiết ngày)
 //   → Sản phẩm trong tháng → Từng ngày → Ghi chú.
 //
 // Dùng chung ba chỗ: tab Công & lương của hồ sơ, bảng lương tháng (nút Xem), trang công nhân /phieuluong.
@@ -278,9 +279,9 @@ export function phieuLuongHtml(p, { congNhan = false, hienTen = false, xemThay =
         ${p.chua_gia ? `<div class="ns-risk-bar ns-warn-bar ns-pl-bao"><span>⚠ ${p.chua_gia} dòng sản phẩm chưa có đơn giá (đang tính 0 đồng)${congNhan ? ' — phòng lương đang cập nhật.' : ' — chưa duyệt được.'}</span></div>` : ''}
         <div class="ns-pl-tong">${tong}</div>
         <div class="ns-pl-muc">Thu nhập</div><div class="ns-pl-list">${thuNhap}</div>
-        ${lich}
         <div class="ns-pl-muc">Khấu trừ</div>${nhacBh}<div class="ns-pl-list ns-pl-list-tru">${khauTruHtml(p)}</div>
         <div class="ns-pl-list ns-pl-list-thuc">${thucNhan}</div>
+        ${lich}
         ${sanPham ? `<div class="ns-pl-muc">Sản phẩm trong tháng</div><div class="ns-pl-list">${sanPham}</div>` : ''}
         ${tungNgay}
         ${p.ghi_chu ? `<div class="ns-pl-muc">Ghi chú</div><div class="ns-pl-ghichu">${esc(p.ghi_chu)}</div>` : ''}

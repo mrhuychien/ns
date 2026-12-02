@@ -165,11 +165,16 @@ try {
         // ── lịch thu nhập từng ngày (yêu cầu 30/11/2026) ──
         await p.evaluate(() => window.scrollTo(0, 0));
         const thu = await p.$$eval('#cn-phieu .ns-pl-lich-thu', (t) => t.map((x) => [x.textContent, Math.round(x.getBoundingClientRect().left)]));
-        kiem('lịch: 7 cột T2 → CN, nằm ngay dưới Tổng thu nhập (trước Khấu trừ)', thu.map((x) => x[0]).join() === 'T2,T3,T4,T5,T6,T7,CN'
-            && await p.evaluate(() => {
-                const muc = [...document.querySelectorAll('#cn-phieu .ns-pl-muc')].map((x) => x.textContent);
-                return muc.indexOf('Lịch thu nhập từng ngày') === muc.indexOf('Thu nhập') + 1 && muc.indexOf('Khấu trừ') === muc.indexOf('Thu nhập') + 2;
-            }), JSON.stringify(thu));
+        // 02/12/2026: lịch chuyển xuống DƯỚI Thực nhận — thu nhập → khấu trừ → thực nhận đọc liền một mạch, rồi mới tới lịch
+        const thuTu = await p.evaluate(() => {
+            const phieu = document.querySelector('#cn-phieu .ns-pl');
+            const dau = [...phieu.querySelectorAll('.ns-pl-muc')];
+            const muc = dau.map((x) => x.textContent);
+            return { muc, sauThuc: phieu.querySelector('.ns-pl-list-thuc').nextElementSibling === dau.find((x) => x.textContent === 'Lịch thu nhập từng ngày') };
+        });
+        kiem('lịch: 7 cột T2 → CN, nằm ngay DƯỚI Thực nhận (sau Khấu trừ), trước Sản phẩm trong tháng', thu.map((x) => x[0]).join() === 'T2,T3,T4,T5,T6,T7,CN'
+            && thuTu.sauThuc && JSON.stringify(thuTu.muc.slice(0, 4)) === JSON.stringify(['Thu nhập', 'Khấu trừ', 'Lịch thu nhập từng ngày', 'Sản phẩm trong tháng']),
+            JSON.stringify(thuTu));
         const o11 = await oLich(p);
         kiem('30 ô ngày; 01/11/2026 (Chủ nhật) rơi đúng cột CN', o11.length === 30 && o11[0].trai === thu[6][1], JSON.stringify(o11[0]));
         kiem('ngày có làm là NÚT, ghi thu nhập ngày gọn (277,4k · 90k · 30k · 15,4tr); ngày không làm không bấm được',
@@ -269,8 +274,9 @@ try {
         await p.click('#cn-lui');
         await p.waitForFunction(() => document.querySelector('.ns-pl-tong-chinh b')?.textContent.includes('6.950.000'));
         const txt = gon(await p.textContent('#cn-phieu'));
-        kiem('thu nhập → tổng thu nhập → lịch → khấu trừ (BHXH, phạt, tổng) → thực nhận, kèm phần chuyển khoản',
-            /Lương ngày công 6\.000\.000 đ.*Tổng thu nhập 7\.530\.000 đ.*Lịch thu nhập từng ngày \(ước tính\).*Khấu trừ ?Bảo hiểm xã hội − 550\.000 đ ?Các khoản phạt − 30\.000 đ.*Tổng khấu trừ − 580\.000 đ ?Thực nhận.*6\.950\.000 đ ?Trong đó chuyển khoản 5\.000\.000 đ/.test(txt), txt.slice(0, 700));
+        kiem('thu nhập → tổng thu nhập → khấu trừ (BHXH, phạt, tổng) → thực nhận, kèm phần chuyển khoản → RỒI MỚI tới lịch',
+            /Lương ngày công 6\.000\.000 đ.*Tổng thu nhập 7\.530\.000 đ ?Khấu trừ ?Bảo hiểm xã hội − 550\.000 đ ?Các khoản phạt − 30\.000 đ.*Tổng khấu trừ − 580\.000 đ ?Thực nhận.*6\.950\.000 đ ?Trong đó chuyển khoản 5\.000\.000 đ ?Lịch thu nhập từng ngày \(ước tính\)/.test(txt),
+            txt.slice(0, 900));
         const o10 = await oLich(p);
         const thu10 = await p.$$eval('#cn-phieu .ns-pl-lich-thu', (t) => t.map((x) => Math.round(x.getBoundingClientRect().left)));
         kiem('lịch công nhật: 01/10/2026 (Thứ 5) đúng cột T5; ô ghi TIỀN ƯỚC TÍNH của ngày + giờ làm thêm',
