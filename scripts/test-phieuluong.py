@@ -256,5 +256,79 @@ kiem("… phiếu khoán: In bằng trang in của app (như công nhật), Desk
      and c["phieu"][0]["desk_url"] == "/app/sx-phieu-luong/PL-2026-8-HR-EMP-1" and c["phieu"][0]["xem"]["loai"] == "khoan")
 kiem("tháng không có phiếu → danh sách rỗng", CL.thang("HR-EMP-1", 9, 2026)["phieu"] == [])
 
+print("\n-- sx D248: công nhật được thêm vào bảng ghi hộp — hai phiếu một tháng, bảo hiểm trừ ở phiếu công nhật --")
+THONG = "HR-EMP-00078"
+
+
+def nap_thong(them=True, nhat=None, khoan_bh=0, tay=0, ds=0):
+    """Thông: công nhật, hồ sơ trừ bảo hiểm 525.000; phiếu khoán T12 (bảo hiểm `khoan_bh`); `nhat` = bảo hiểm trên
+    phiếu công nhật T12 (None = chưa có phiếu công nhật); `them` = có dòng ở SX Settings → Công nhật thêm vào bảng ghi hộp."""
+    nap_du_lieu()
+    F.them("Employee", THONG, employee_name="Đào Quang Thông", status="Active", department="Công nhật - HGC",
+           **{"custom_bảo_hiểm": 525_000})
+    F.them("SX Phieu Luong", "PL-2026-12-" + THONG, employee=THONG, ten_nhan_vien="Đào Quang Thông", thang=12,
+           nam=2026, docstatus=ds, luong_san_pham=800_000, tong_tien=800_000, bao_hiem=khoan_bh, bao_hiem_tay=tay,
+           tien_phat=0, tong_khau_tru=khoan_bh, luong_thuc_nhan=800_000 - khoan_bh, chi_tiet=[], dong=[], phat=[])
+    if nhat is not None:
+        F.them("SalaryDay", "PLC-0078", employee=THONG, month=12, year=2026, docstatus=0, congngay=20,
+               luongngaycong=6_000_000, tongtien=6_000_000, baohiem=nhat, tienphat=0, tongkhautru=nhat,
+               luongthucnhan=6_000_000 - nhat, chamcong=[], bangghiloiphat=[])
+    if them:
+        F.them("SX Cong Nhat Ghi Hop", "r1", parent="SX Settings", parenttype="SX Settings",
+               parentfield="them_ghi_hop", employee=THONG, ten_nhan_vien="Đào Quang Thông")
+        F.them("SX Cong Nhat Ghi Hop", "r0", parent="SX Settings", parenttype="SX Settings",
+               parentfield="them_ghi_hop", employee=None)                  # dòng trống — không làm gãy
+    F.dang_nhap("hr@x")
+    return PL.xem_khoan(F.get_doc("SX Phieu Luong", "PL-2026-12-" + THONG))
+
+
+def co(p):
+    return p["bh_o_phieu_nhat"], p["bh_phieu_nhat"]
+
+
+p = nap_thong(nhat=525_000)
+kiem("phiếu khoán của Thông: cờ 'bảo hiểm trừ ở phiếu công nhật' + số phiếu công nhật cùng tháng đã trừ (525.000)",
+     co(p) == (True, 525_000), str(co(p)))
+kiem("… số trên phiếu khoán giữ NGUYÊN (bảo hiểm 0, thực nhận 800.000) — chỉ thêm chú thích, không tính lại",
+     (p["bao_hiem"], p["tong_khau_tru"], p["thuc_nhan"], p["bhxh_ho_so"]) == (0, 0, 800_000, 525_000), str(p["bao_hiem"]))
+kiem("… đọc được danh sách thêm của sx, bỏ dòng trống", PL.cong_nhat_ghi_hop() == {THONG}, str(PL.cong_nhat_ghi_hop()))
+kiem("chưa có phiếu công nhật tháng đó → cờ bật, số None (màn nhân sự nhắc 'chưa có phiếu công nhật')",
+     co(nap_thong(nhat=None)) == (True, None), str(co(nap_thong(nhat=None))))
+kiem("phiếu công nhật có nhưng cũng chưa trừ → cờ bật, số 0 (nhắc 'phiếu công nhật cũng chưa trừ')",
+     co(nap_thong(nhat=0)) == (True, 0), str(co(nap_thong(nhat=0))))
+nap_thong(nhat=525_000)
+F.them("SalaryDay", "PLC-0078-T11", employee=THONG, month=11, year=2026, docstatus=1, baohiem=999_000, chamcong=[],
+       bangghiloiphat=[])
+F.them("SalaryDay", "PLC-0002-T12", employee="HR-EMP-2", month=12, year=2026, docstatus=1, baohiem=777_000,
+       chamcong=[], bangghiloiphat=[])
+kiem("chỉ lấy phiếu công nhật CÙNG tháng của CHÍNH người đó (không lẫn tháng khác / người khác)",
+     co(PL.xem_khoan(F.get_doc("SX Phieu Luong", "PL-2026-12-" + THONG))) == (True, 525_000))
+F.them("SalaryDay", "PLC-0078-HUY", employee=THONG, month=12, year=2026, docstatus=2, baohiem=111_000, chamcong=[],
+       bangghiloiphat=[])
+F.bang("SalaryDay")["PLC-0078"]["docstatus"] = 2
+kiem("phiếu công nhật đã HUỶ không tính là đã trừ", co(PL.xem_khoan(F.get_doc(
+    "SX Phieu Luong", "PL-2026-12-" + THONG))) == (True, None))
+kiem("người KHÔNG ở bảng thêm (công khoán thường, bảo hiểm 0) → không cờ: vẫn 'tháng này không trừ' + nhắc như cũ",
+     co(nap_thong(them=False, nhat=525_000)) == (False, None))
+p = nap_thong(nhat=525_000, khoan_bh=200_000, tay=1)
+kiem("phiếu khoán CÓ số bảo hiểm (nhập tay) → không cờ, hiện đúng số trên phiếu", co(p) == (False, None)
+     and p["bao_hiem"] == 200_000 and p["tru"] == [{"ten": "Bảo hiểm xã hội", "tien": 200_000}], str(p["tru"]))
+kiem("tích 'Nhập tay bảo hiểm' mà gõ 0 (bộ phận lương quyết không trừ) → không cờ, không ghi 'trừ ở phiếu công nhật'",
+     co(nap_thong(nhat=525_000, khoan_bh=0, tay=1)) == (False, None))
+nap_thong(nhat=525_000)
+del F.DB["SX Cong Nhat Ghi Hop"]
+kiem("site chưa có bảng thêm của sx (sx chưa migrate D248) → không cờ, phiếu hiện như trước, không vỡ",
+     co(PL.xem_khoan(F.get_doc("SX Phieu Luong", "PL-2026-12-" + THONG))) == (False, None)
+     and PL.cong_nhat_ghi_hop() == set())
+nap_thong(nhat=525_000)
+del F.DB["SalaryDay"]
+kiem("site không có bảng SalaryDay → cờ bật, số None, không vỡ",
+     co(PL.xem_khoan(F.get_doc("SX Phieu Luong", "PL-2026-12-" + THONG))) == (True, None))
+n = nap_thong(nhat=525_000) and PL.xem_nhat(F.get_doc("SalaryDay", "PLC-0078"))
+kiem("phiếu CÔNG NHẬT của Thông không đổi: bảo hiểm 525.000, không có cờ", n["bao_hiem"] == 525_000
+     and not n.get("bh_o_phieu_nhat"), str(n.get("bh_o_phieu_nhat")))
+nap_du_lieu()
+F.dang_nhap("hr@x")
+
 print("PHIEULUONG-OK" if not hong else f"PHIEULUONG: {hong} HỎNG")
 sys.exit(1 if hong else 0)

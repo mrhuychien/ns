@@ -178,5 +178,34 @@ except Exception as x:           # noqa: BLE001
     e = x
 kiem("loại lương lạ → báo lỗi", e is not None)
 
+print("\n-- sx D248: phiếu khoán của công nhật được thêm vào bảng ghi hộp — bản in ghi bảo hiểm trừ ở phiếu công nhật --")
+F.them("Employee", "HR-EMP-00078", employee_name="Đào Quang Thông", department="Công nhật - HGC")
+F.them("SX Phieu Luong", "PL-2026-11-HR-EMP-00078", employee="HR-EMP-00078", ten_nhan_vien="Đào Quang Thông",
+       thang=11, nam=2026, docstatus=1, luong_san_pham=800_000, tong_tien=800_000, bao_hiem=0, tien_phat=20_000,
+       tong_khau_tru=20_000, luong_thuc_nhan=780_000, chi_tiet=[], dong=[],
+       phat=[dict(ly_do="Hộp móp", so_luong=2, gia_tien=10_000, thanh_tien=20_000)])
+F.them("SalaryDay", "PLC-0078", employee="HR-EMP-00078", month=11, year=2026, docstatus=1, baohiem=525_000,
+       tongkhautru=525_000, luongthucnhan=5_475_000, tongtien=6_000_000, chamcong=[], bangghiloiphat=[])
+kt = lambda ten: [(x["ten"], x["tien"], x["chu"]) for x in IN.phieu_in(F.get_doc("SX Phieu Luong", ten))["khau_tru"]]
+kiem("đối chứng — chưa ở bảng thêm: khấu trừ chỉ có khoản phạt (BHXH 0 đồng không in)",
+     kt("PL-2026-11-HR-EMP-00078") == [("Các khoản phạt", "20.000", "Hộp móp ×2")], str(kt("PL-2026-11-HR-EMP-00078")))
+F.them("SX Cong Nhat Ghi Hop", "r1", parent="SX Settings", parenttype="SX Settings", parentfield="them_ghi_hop",
+       employee="HR-EMP-00078")
+kiem("ở bảng thêm: dòng 'Bảo hiểm xã hội 0' ĐẦU mục khấu trừ, ghi số đã trừ ở phiếu công nhật; khoản phạt giữ nguyên",
+     kt("PL-2026-11-HR-EMP-00078") == [("Bảo hiểm xã hội", "0", "Đã trừ 525.000 đ ở phiếu lương công nhật"),
+                                        ("Các khoản phạt", "20.000", "Hộp móp ×2")], str(kt("PL-2026-11-HR-EMP-00078")))
+k = IN.phieu_in(F.get_doc("SX Phieu Luong", "PL-2026-11-HR-EMP-00078"))
+kiem("… tổng khấu trừ / thực nhận vẫn là số trên phiếu (20.000 / 780.000) — dòng chú thích không cộng thêm gì",
+     (k["tong_khau_tru"], k["thuc_nhan"]) == ("20.000", "780.000"), str((k["tong_khau_tru"], k["thuc_nhan"])))
+ctx, hk = trang("hr@x", loai="khoan", names="PL-2026-11-HR-EMP-00078")
+kiem("… trang in có dòng chú thích trong bảng khấu trừ",
+     'Bảo hiểm xã hội<div class="ghi">Đã trừ 525.000 đ ở phiếu lương công nhật</div>' in hk, hk[hk.find("khấu trừ"):][:400])
+del F.DB["SalaryDay"]["PLC-0078"]
+kiem("tháng đó chưa có phiếu công nhật → 'Trừ ở phiếu lương công nhật' (không bịa số)",
+     kt("PL-2026-11-HR-EMP-00078")[0] == ("Bảo hiểm xã hội", "0", "Trừ ở phiếu lương công nhật"),
+     str(kt("PL-2026-11-HR-EMP-00078")))
+kiem("phiếu khoán của người khác (An) không có dòng này", all(x[0] != "Bảo hiểm xã hội"
+                                                              for x in kt("PL-2026-11-HR-EMP-00001")))
+
 print("INPHIEU-OK" if not hong else f"INPHIEU: {hong} HỎNG")
 sys.exit(1 if hong else 0)

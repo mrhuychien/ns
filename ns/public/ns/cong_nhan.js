@@ -9,10 +9,10 @@
 // Thẻ đăng nhập in QR /phieuluong?the=<mã NV chủ thẻ>. Máy hay đang đăng nhập sẵn tài khoản khác (phòng nhân sự quét
 // thử thẻ trên máy mình) → server vẽ màn báo + nút [data-cn-dang-xuat]; đăng xuất xong về /login và quay lại ĐÚNG thẻ.
 import { call } from './lib/api.js';
-import { escapeHtml as esc } from './lib/format.js';
+import { escapeHtml as esc, formatNumber } from './lib/format.js';
 import { phieuLuongHtml } from './components/phieu_luong.js';
 
-const BUILD = 'ns-cn6'; // PHẢI khớp SHELL_BUILD trong www/phieuluong.py
+const BUILD = 'ns-cn7'; // PHẢI khớp SHELL_BUILD trong www/phieuluong.py
 const CTX = window.NS_CONTEXT || {};
 window.NS_CN = { build: BUILD };
 console.log(`[NS] cong_nhan build=${BUILD}`);
@@ -117,6 +117,19 @@ function chon(i) {
     veKhung();
 }
 
+/**
+ * Một tháng HAI phiếu (công nhật được thêm vào bảng ghi hộp công khoán — sx D248): ghi tổng thực nhận của cả hai lên
+ * đầu, công nhân khỏi tự cộng. Một phiếu thì không thêm gì.
+ */
+function tongCacPhieu(ds) {
+    if (ds.length < 2) return '';
+    const loai = ds.map((p) => (p.loai === 'khoan' ? 'công khoán' : 'công nhật')).join(' + ');
+    const tong = ds.reduce((t, p) => t + (Number(p.thuc_nhan) || 0), 0);
+    const tam = ds.some((p) => p.docstatus === 0);
+    return `<div class="ns-risk-bar ns-info-bar ns-cn-tong"><span>Tháng này có <b>${ds.length} phiếu lương</b> (${esc(loai)}).
+        Tổng thực nhận${tam ? ' (tạm tính)' : ''}: <b>${esc(formatNumber(tong))} đ</b></span></div>`;
+}
+
 async function taiPhieu(x) {
     const k = khoa(x);
     const o = view.querySelector('#cn-phieu');
@@ -132,7 +145,7 @@ async function taiPhieu(x) {
     }
     if (khoa(st.thang[st.i]) !== k) return; // đã chuyển tháng khác trong lúc chờ
     o.innerHTML = d.phieu.length
-        ? d.phieu.map((p) => phieuLuongHtml(p, { congNhan: true, xemThay: !!CTX.xemThay })).join('')
+        ? tongCacPhieu(d.phieu) + d.phieu.map((p) => phieuLuongHtml(p, { congNhan: true, xemThay: !!CTX.xemThay })).join('')
         : '<div class="ns-empty"><div class="ns-empty-icon">🧾</div><div class="ns-empty-title">Tháng này chưa có phiếu</div></div>';
 }
 

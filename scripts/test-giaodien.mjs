@@ -719,6 +719,90 @@ try {
         await k.ctx.close();
         await ctx.close();
     }
+
+    console.log('\n-- sx D248: công nhật được thêm vào bảng ghi hộp — hai phiếu một tháng (Đào Quang Thông) --');
+    await seed();
+    await fetch(`${GOCURL}/__test/thong`);
+    const dongBh = (p, sel) => p.$eval(`${sel} .ns-pl-list-tru .ns-pl-row`, (r) => r.textContent.replace(/\s+/g, ' ').trim());
+    {
+        const { ctx, p } = await moTrang('thong@x');
+        await p.goto(`${GOCURL}/phieuluong#2026-11`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('#cn-phieu .ns-pl');
+        kiem('công nhân: tháng 11 có HAI phiếu — công nhật trước, công khoán sau',
+            JSON.stringify(await p.$$eval('#cn-phieu .ns-pl', (o) => o.map((x) => x.dataset.pl)))
+            === JSON.stringify(['PLC-0078', 'PL-2026-11-HR-EMP-00078']));
+        kiem('… dòng tổng đầu trang: 2 phiếu (công nhật + công khoán), tổng thực nhận 5.955.000 + 800.000 = 6.755.000 đ',
+            gon(await p.textContent('#cn-phieu .ns-cn-tong'))
+            === 'Tháng này có 2 phiếu lương (công nhật + công khoán). Tổng thực nhận: 6.755.000 đ', gon(await p.textContent('#cn-phieu .ns-cn-tong')));
+        kiem('… dòng tổng nằm TRÊN phiếu đầu tiên', await p.$eval('#cn-phieu', (o) => o.firstElementChild.classList.contains('ns-cn-tong')));
+        kiem('… phiếu công nhật: bảo hiểm trừ 525.000 như mọi phiếu',
+            /^Bảo hiểm xã hội − 525\.000 đ$/.test(await dongBh(p, '[data-pl="PLC-0078"]')), await dongBh(p, '[data-pl="PLC-0078"]'));
+        const bhK = await dongBh(p, '[data-pl="PL-2026-11-HR-EMP-00078"]');
+        kiem('… phiếu khoán: "Bảo hiểm xã hội 0 đ — Đã trừ 525.000 đ ở phiếu lương công nhật" (KHÔNG ghi "Tháng này không trừ")',
+            bhK.includes('Đã trừ 525.000 đ ở phiếu lương công nhật') && bhK.includes('0 đ') && !bhK.includes('Tháng này không trừ'), bhK);
+        kiem('… không tràn ngang màn 360px', (await tranNgang(p)) <= 0, String(await tranNgang(p)));
+        await chup(p, 'cn-hai-phieu');
+        await p.selectOption('#cn-chon', { label: 'Tạm tính T12/2026' });
+        await p.waitForSelector('[data-pl="PL-2026-12-HR-EMP-00078"]');
+        kiem('tháng 12 chỉ có phiếu khoán → KHÔNG có dòng tổng; bảo hiểm ghi "Trừ ở phiếu lương công nhật" (chưa có số, không bịa)',
+            !(await p.$('#cn-phieu .ns-cn-tong')) && /^Bảo hiểm xã hội ?Trừ ở phiếu lương công nhật ?0 đ$/.test(await dongBh(p, '[data-pl="PL-2026-12-HR-EMP-00078"]')),
+            await dongBh(p, '[data-pl="PL-2026-12-HR-EMP-00078"]'));
+        kiem('… công nhân không thấy dòng nhắc dành cho phòng nhân sự', !gon(await p.textContent('#cn-phieu')).includes('kiểm lại trước khi duyệt'));
+        await ctx.close();
+    }
+    {
+        const { ctx, p } = await moTrang('an@x');
+        await p.goto(`${GOCURL}/phieuluong#2026-11`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('#cn-phieu .ns-pl');
+        kiem('công khoán thường (An, một phiếu, bảo hiểm 0): không dòng tổng, vẫn "Tháng này không trừ"',
+            !(await p.$('#cn-phieu .ns-cn-tong')) && /^Bảo hiểm xã hội ?Tháng này không trừ ?0 đ$/.test(await dongBh(p, '#cn-phieu')), await dongBh(p, '#cn-phieu'));
+        await ctx.close();
+    }
+    {
+        const { ctx, p } = await moTrang('hr@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/ns#/luong?t=12&n=2026&loai=khoan`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-xem="PL-2026-12-HR-EMP-00078"]');
+        kiem('bảng lương KHOÁN tháng 12 có Thông dù bộ phận là công nhật (theo phiếu, không theo bộ phận)', true);
+        await p.click('[data-xem="PL-2026-12-HR-EMP-00078"]');
+        await p.waitForSelector('.ns-modal-content [data-pl="PL-2026-12-HR-EMP-00078"]');
+        const nhac = gon(await p.textContent('.ns-modal-content .ns-pl'));
+        kiem('nhân sự xem phiếu khoán NHÁP tháng 12 (chưa có phiếu công nhật): nhắc đúng chỗ — "trừ ở phiếu lương công nhật, nhưng tháng này chưa có phiếu công nhật"',
+            nhac.includes('Hồ sơ ghi trừ bảo hiểm 525.000 đ/tháng. Bảo hiểm của người này trừ ở phiếu lương công nhật, nhưng tháng này chưa có phiếu công nhật — kiểm lại trước khi duyệt.')
+            && !nhac.includes('nhưng phiếu này chưa trừ'), nhac.slice(0, 500));
+        await ctx.close();
+    }
+    {
+        // Phiếu công nhật tháng 12 đã có và ĐÃ trừ → phiếu khoán nháp không còn báo động giả
+        await fetch(`${GOCURL}/__test/thong?nhat12=525000`);
+        const { ctx, p } = await moTrang('hr@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/ns#/luong?t=12&n=2026&loai=khoan`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-xem="PL-2026-12-HR-EMP-00078"]');
+        await p.click('[data-xem="PL-2026-12-HR-EMP-00078"]');
+        await p.waitForSelector('.ns-modal-content [data-pl="PL-2026-12-HR-EMP-00078"]');
+        const t = gon(await p.textContent('.ns-modal-content .ns-pl'));
+        kiem('phiếu công nhật tháng 12 đã trừ 525.000 → phiếu khoán nháp KHÔNG nhắc bảo hiểm, ghi "Đã trừ 525.000 đ ở phiếu lương công nhật"',
+            !t.includes('kiểm lại trước khi duyệt') && t.includes('Đã trừ 525.000 đ ở phiếu lương công nhật'), t.slice(0, 500));
+        await p.click('.ns-modal-content [data-ns-close]');
+        await fetch(`${GOCURL}/__test/thong?nhat12=0`);
+        await p.reload({ waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-xem="PL-2026-12-HR-EMP-00078"]');
+        await p.click('[data-xem="PL-2026-12-HR-EMP-00078"]');
+        await p.waitForSelector('.ns-modal-content [data-pl="PL-2026-12-HR-EMP-00078"]');
+        const t0 = gon(await p.textContent('.ns-modal-content .ns-pl'));
+        kiem('phiếu công nhật tháng 12 có nhưng bảo hiểm 0 → nhắc "phiếu công nhật cũng chưa trừ"',
+            t0.includes('nhưng tháng này phiếu công nhật cũng chưa trừ — kiểm lại trước khi duyệt.'), t0.slice(0, 500));
+        await ctx.close();
+    }
+    {
+        const { ctx, p } = await moTrang('hr@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/inphieuluong?loai=khoan&names=PL-2026-11-HR-EMP-00078`, { waitUntil: 'domcontentloaded' });
+        const tru = gon(await p.textContent('table.tru'));
+        kiem('bản in phiếu khoán tháng 11: mục khấu trừ có dòng "Bảo hiểm xã hội — Đã trừ 525.000 đ ở phiếu lương công nhật — 0"',
+            tru.includes('Bảo hiểm xã hội') && tru.includes('Đã trừ 525.000 đ ở phiếu lương công nhật') && !tru.includes('Không có khoản khấu trừ'), tru);
+        await chup(p, 'in-khoan-cong-nhat');
+        await ctx.close();
+    }
+    await seed();
 } catch (e) {
     hong += 1;
     console.log(`  HỎNG kịch bản dừng giữa chừng: ${e.message.split('\n')[0]}`);

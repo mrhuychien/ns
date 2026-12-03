@@ -136,6 +136,13 @@ def phieu_in(doc):
                            for p in vm.get("phat") or [] if p.get("ly_do"))
     khau_tru = [{"ten": x["ten"], "chu": ly_do_phat if x["ten"] == "Các khoản phạt" else "", "tien": dong(x["tien"])}
                 for x in vm["tru"]]
+    # sx D248: phiếu khoán của công nhật được thêm vào bảng ghi hộp — bảo hiểm trừ ở phiếu công nhật. Bản in ghi rõ
+    # một dòng 0 đồng (kèm số đã trừ nếu phiếu công nhật đã có) để công nhân cầm hai phiếu không tưởng bị sót / bị trừ đôi.
+    if vm.get("bh_o_phieu_nhat"):
+        da_tru = flt(vm.get("bh_phieu_nhat"))
+        khau_tru.insert(0, {"ten": "Bảo hiểm xã hội", "tien": dong(0),
+                            "chu": (f"Đã trừ {dong(da_tru)} đ ở phiếu lương công nhật" if da_tru > 0
+                                    else "Trừ ở phiếu lương công nhật")})
 
     if nhat:
         chi_so = [("Ngày sản xuất", so(vm["ngay_san_xuat"]) if flt(vm["ngay_san_xuat"]) else "—"),

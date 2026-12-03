@@ -221,6 +221,31 @@ gộp dòng để trình bày, không tính lại. Đọc mềm: site thiếu ap
 kéo ngang), đầu cột dính khi cuộn (cả trong modal). Lý do phạt của SalaryDay đọc mềm (ô `loi`/`noidung`/… rồi ô chữ
 đầu tiên của bảng con); phạt của khoán đọc đúng ô `ly_do` (bản trước đọc nhầm `noi_dung` → rỗng).
 
+### Công nhật có cả phiếu khoán — hai phiếu một tháng (sx D248, 03/12/2026)
+
+App sx cho thêm **công nhật vào bảng ghi hộp công khoán** (SX Settings → *Công nhật thêm vào bảng ghi hộp*; người đầu
+tiên: Đào Quang Thông, HR-EMP-00078). Người đó một tháng có **hai phiếu**: công nhật (`SalaryDay`) và khoán (`SX Phieu
+Luong`); phiếu khoán của họ sx để **bảo hiểm 0** vì mức trên hồ sơ đã trừ ở phiếu công nhật. Phần hiển thị:
+
+- **Phiếu khoán — dòng Bảo hiểm xã hội 0 đ**: ghi *Đã trừ 525.000 đ ở phiếu lương công nhật* (số lấy từ phiếu công nhật
+  cùng tháng của chính người đó; phiếu đã huỷ không tính) thay cho *Tháng này không trừ*. Tháng đó chưa có phiếu công
+  nhật → *Trừ ở phiếu lương công nhật* (không bịa số). Áp dụng ở cả ba nơi dùng component + **bản in** (thêm một dòng
+  0 đồng đầu mục khấu trừ, kèm chú thích).
+- **Màn nhân sự — dòng nhắc bảo hiểm** trên phiếu khoán nháp của người này: phiếu công nhật cùng tháng đã trừ → **không
+  nhắc** (trước đây báo động giả mỗi tháng: "hồ sơ có mức mà phiếu chưa trừ"); chưa có phiếu công nhật / phiếu công
+  nhật cũng chưa trừ → nhắc đúng chỗ cần kiểm.
+- **Trang công nhân**: tháng có hai phiếu thì đầu trang ghi *Tháng này có 2 phiếu lương (công nhật + công khoán). Tổng
+  thực nhận: …* (có phiếu nháp thì ghi *tạm tính*) — công nhân khỏi tự cộng. Tháng một phiếu không thêm gì.
+- Chỉ là **chú thích** — mọi số tiền vẫn nguyên từ phiếu. Điều kiện: nhân viên có dòng ở bảng của sx **và** ô Bảo hiểm
+  phiếu khoán đang 0 **và** phiếu không tích *Nhập tay bảo hiểm* (bộ phận lương đã quyết số cho phiếu đó thì hiện như
+  mọi phiếu). Đọc mềm bảng `SX Cong Nhat Ghi Hop` của sx: site chưa migrate sx D248 → phiếu hiện như trước.
+- Bảng lương tháng, tab *Công & lương*, cảnh báo thiếu phiếu: vốn tính theo **phiếu** (không theo bộ phận) nên người
+  này có mặt ở cả tab Công nhật lẫn Công khoán — không đổi.
+- Test: `test-phieuluong.py` (cờ + số, cùng tháng / đúng người, phiếu huỷ, nhập tay, người ngoài bảng, site thiếu bảng),
+  `test-inphieu.py` (dòng in, tổng không đổi), `test-giaodien.mjs` (Chromium: hai phiếu + dòng tổng ở 360px, chú thích,
+  ba trạng thái nhắc ở màn nhân sự, bản in) — đột biến 15/15. Build trang công nhân **ns-cn7**.
+- Deploy: `git pull` → `bench restart` (không migrate). Cần app sx bản D248 đã migrate thì chú thích mới hiện.
+
 ## Công nhân đăng nhập xem phiếu lương (`/phieuluong`)
 
 **Quy trình HR:** `/ns#/tai-khoan` (HR Manager) → chọn người → **＋ Tạo tài khoản** (SĐT lấy từ hồ sơ, sửa được) hoặc

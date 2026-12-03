@@ -91,6 +91,49 @@ def _bhxh_ho_so(employee):
     return flt(v) if v not in (None, "") else None
 
 
+# sx D248 — công nhật được THÊM vào bảng ghi hộp công khoán (SX Settings → "Công nhật thêm vào bảng ghi hộp"): người đó
+# có HAI phiếu một tháng (công nhật + khoán) và phiếu khoán của họ sx để bảo hiểm 0 — mức trên hồ sơ đã trừ ở phiếu
+# công nhật. Không biết điều này thì phiếu khoán ghi "BHXH 0 đ — tháng này không trừ" (sai với công nhân) và màn nhân
+# sự nhắc "hồ sơ có mức mà phiếu chưa trừ" (báo động giả mỗi tháng).
+BANG_THEM_GHI_HOP = "SX Cong Nhat Ghi Hop"
+
+
+def cong_nhat_ghi_hop():
+    """Mã nhân viên công nhật được thêm vào bảng ghi hộp (sx D248). Đọc mềm bảng của app sx (gotcha #22): site chưa
+    có bảng / lỗi đọc → rỗng (phiếu hiện như trước)."""
+    try:
+        if not frappe.db.table_exists(BANG_THEM_GHI_HOP):
+            return set()
+        return {x for x in frappe.get_all(
+            BANG_THEM_GHI_HOP, filters={"parenttype": "SX Settings", "parentfield": "them_ghi_hop"},
+            pluck="employee", limit_page_length=0, ignore_permissions=True) if x}
+    except Exception:
+        return set()
+
+
+def _bh_phieu_nhat(employee, thang, nam):
+    """Bảo hiểm trên phiếu CÔNG NHẬT cùng tháng của người đó (phiếu đã duyệt, không có thì nháp mới nhất);
+    None = tháng đó chưa có phiếu công nhật."""
+    from ns.api.phieu import chon_phieu, phieu_nhat
+
+    try:
+        p, _trung = chon_phieu(phieu_nhat(thang, nam, [employee]))
+    except Exception:
+        return None
+    return flt(p.get("baohiem")) if p else None
+
+
+def _bh_o_phieu_nhat(p):
+    """Phiếu khoán `p` có thuộc diện "bảo hiểm trừ ở phiếu công nhật" không → (cờ, số đã trừ ở phiếu công nhật | None).
+    Chỉ khi ô Bảo hiểm của phiếu khoán đang 0 và không nhập tay: phiếu có số (nhập tay, hoặc lập trước D248) thì hiện
+    đúng số đó như mọi phiếu."""
+    if flt(p.get("bao_hiem")) or cint(p.get("bao_hiem_tay")) or not p.get("employee"):
+        return False, None
+    if p.get("employee") not in cong_nhat_ghi_hop():
+        return False, None
+    return True, _bh_phieu_nhat(p.get("employee"), cint(p.get("thang")), cint(p.get("nam")))
+
+
 # ─────────────────────────────────────────────────────────── công khoán ──
 
 
@@ -138,6 +181,7 @@ def xem_khoan(p):
         (_("Thưởng thâm niên"), p.get("thuong_tham_nien")), (_("Hỗ trợ khác"), p.get("ho_tro")),
     ]
     tru = [(_("Bảo hiểm xã hội"), p.get("bao_hiem")), (_("Các khoản phạt"), p.get("tien_phat"))]
+    bh_o_nhat, bh_nhat = _bh_o_phieu_nhat(p)
     return {
         "loai": "khoan", "loai_ten": _("Lương công khoán"), "doctype": DT_KHOAN, "name": p.name,
         "employee": p.get("employee"), "ten": p.get("ten_nhan_vien") or _ten_nv(p.get("employee")),
@@ -147,6 +191,9 @@ def xem_khoan(p):
         "cong": _khoan(cong), "tru": _khoan(tru),
         **_khau_tru(p.get("bao_hiem"), p.get("tien_phat"), p.get("tong_khau_tru")),
         "bhxh_ho_so": _bhxh_ho_so(p.get("employee")),
+        # sx D248: bảo hiểm của người này trừ ở phiếu công nhật — kèm số phiếu công nhật cùng tháng đã trừ (None =
+        # chưa có phiếu công nhật) để màn hình ghi đúng, và màn nhân sự chỉ nhắc khi CHƯA phiếu nào trừ.
+        "bh_o_phieu_nhat": bh_o_nhat, "bh_phieu_nhat": bh_nhat,
         "tong_tien": flt(p.get("tong_tien")), "tong_khau_tru": flt(p.get("tong_khau_tru")),
         "thuc_nhan": flt(p.get("luong_thuc_nhan")),
         "san_pham": sorted(sp.values(), key=lambda g: -g["thanh_tien"]),

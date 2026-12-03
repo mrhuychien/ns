@@ -57,6 +57,30 @@ ENV = jinja2.Environment(loader=jinja2.ChoiceLoader([
 ]), autoescape=False)
 
 
+def seed_thong():
+    """sx D248 — Đào Quang Thông: CÔNG NHẬT được thêm vào bảng ghi hộp công khoán → hai phiếu một tháng.
+    T11/2026 (đã duyệt): công nhật trừ bảo hiểm 525.000 + khoán bảo hiểm 0. T12/2026 (nháp): mới có phiếu khoán."""
+    D = date
+    F.them_user("thong@x", [], full_name="Đào Quang Thông")
+    F.them("Employee", "HR-EMP-00078", employee_name="Đào Quang Thông", status="Active", department="Công nhật - HGC",
+           ns_tai_khoan="thong@x", date_of_joining="2024-05-01", **{"custom_bảo_hiểm": 525_000})
+    F.them("SX Cong Nhat Ghi Hop", "them-1", parent="SX Settings", parenttype="SX Settings",
+           parentfield="them_ghi_hop", employee="HR-EMP-00078", ten_nhan_vien="Đào Quang Thông")
+    F.them("SalaryDay", "PLC-0078", employee="HR-EMP-00078", month=11, year=2026, docstatus=1, status="",
+           ngaysanxuat=26, congngay=24, lamthem=0, luongcoban=6_500_000, luongngaycong=6_000_000, anca=480_000,
+           tongtien=6_480_000, baohiem=525_000, tienphat=0, tongkhautru=525_000, luongthucnhan=5_955_000,
+           chamcong=[], bangghiloiphat=[])
+    for thang, ds, tien in ((11, 1, 800_000), (12, 0, 300_000)):
+        F.them("SX Phieu Luong", f"PL-2026-{thang}-HR-EMP-00078", employee="HR-EMP-00078",
+               ten_nhan_vien="Đào Quang Thông", thang=thang, nam=2026, docstatus=ds,
+               trang_thai="Đã duyệt" if ds else "Nháp", ngay_cong=0, ngay_san_xuat=26, luong_san_pham=tien,
+               tien_an=0, tong_tien=tien, bao_hiem=0, tien_phat=0, tong_khau_tru=0, luong_thuc_nhan=tien,
+               chi_tiet=[dict(ngay=D(2026, thang, 5), san_pham="TP-SEN", ten_san_pham="Bánh đậu xanh sen",
+                              cach_lam="Máy", so_luong=tien // 1000, don_gia=1000, thanh_tien=tien)],
+               dong=[dict(ngay=D(2026, thang, 5), thu="", an_ca=0, an_dem=0, tien_an=0, luong_sp=tien, he_so=1,
+                          thu_nhap_ngay=tien)], phat=[])
+
+
 def seed():
     """Dữ liệu mẫu: một công nhân khoán (An), một công nhật (Bình), một người chưa có tài khoản (Cường)."""
     F.don_dep()
@@ -199,6 +223,16 @@ class H(BaseHTTPRequestHandler):
         if p == "/__test/seed":
             seed()
             GOI.clear()
+            return self._gui(200, "ok")
+        if p == "/__test/thong":                  # thêm bộ dữ liệu sx D248 (công nhật có cả phiếu khoán) lên trên seed
+            if "nhat12" in q:                     # ?nhat12=<bảo hiểm>: phiếu công nhật NHÁP tháng 12 của Thông
+                F.bang("SalaryDay").pop("PLC-0078-T12", None)
+                F.them("SalaryDay", "PLC-0078-T12", employee="HR-EMP-00078", month=12, year=2026, docstatus=0,
+                       status="", congngay=3, luongngaycong=750_000, tongtien=750_000, baohiem=int(q["nhat12"]),
+                       tongkhautru=int(q["nhat12"]), luongthucnhan=750_000 - int(q["nhat12"]), chamcong=[],
+                       bangghiloiphat=[])
+            else:
+                seed_thong()
             return self._gui(200, "ok")
         if p == "/__test/conf":                   # đặt site_config giả: /__test/conf?ns_cong_nhan_xem_nhap=0
             for k, v in q.items():                # ?xoa=<khoá> → bỏ khoá đó (về mặc định)

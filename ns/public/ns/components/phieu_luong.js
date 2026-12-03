@@ -201,6 +201,16 @@ function bangChamCong(ngay, u) {
 // Server chưa restart sau cập nhật (còn bản cũ) chỉ trả p.tru — đọc lại từ đó, mục Khấu trừ không ghi nhầm 0 đồng.
 const tuTru = (p, re) => ((p.tru || []).find((x) => re.test(x.ten)) || {}).tien || 0;
 
+/**
+ * Dòng chữ nhỏ dưới "Bảo hiểm xã hội 0 đ". sx D248 — công nhật được thêm vào bảng ghi hộp có hai phiếu một tháng, bảo
+ * hiểm trừ ở phiếu CÔNG NHẬT: phiếu khoán của họ ghi rõ điều đó (kèm số đã trừ nếu phiếu công nhật đã có) thay vì
+ * "Tháng này không trừ".
+ */
+function chuBaoHiem0(p) {
+    if (!p.bh_o_phieu_nhat) return 'Tháng này không trừ';
+    return p.bh_phieu_nhat > 0 ? `Đã trừ ${dong(p.bh_phieu_nhat)} ở phiếu lương công nhật` : 'Trừ ở phiếu lương công nhật';
+}
+
 /** Mục Khấu trừ — LUÔN có (kể cả 0 đồng): bảo hiểm xã hội, các khoản phạt (từng lỗi ngay bên dưới), tổng khấu trừ. */
 function khauTruHtml(p) {
     const bh = p.bao_hiem !== undefined ? p.bao_hiem : tuTru(p, /bảo hiểm/i);
@@ -208,7 +218,7 @@ function khauTruHtml(p) {
     const khac = p.khau_tru_khac || 0;
     const phat = p.phat || [];
     return [
-        hang('Bảo hiểm xã hội', esc(bh ? tru(bh) : dong(0)), { lop: bh ? 'ns-pl-row-tru' : 'ns-pl-row-0', phu: bh ? '' : 'Tháng này không trừ' }),
+        hang('Bảo hiểm xã hội', esc(bh ? tru(bh) : dong(0)), { lop: bh ? 'ns-pl-row-tru' : 'ns-pl-row-0', phu: bh ? '' : esc(chuBaoHiem0(p)) }),
         hang('Các khoản phạt', esc(tp ? tru(tp) : dong(0)), { lop: tp ? 'ns-pl-row-tru' : 'ns-pl-row-0', phu: phat.length ? '' : 'Không có lỗi phạt' }),
         ...phat.map((x) => hang(esc(x.ly_do || 'Lỗi phạt'), esc(tru(x.tien)), {
             lop: 'ns-pl-row-con',
@@ -243,8 +253,13 @@ export function phieuLuongHtml(p, { congNhan = false, hienTen = false, xemThay =
     ].join('');
     // Phòng nhân sự: phiếu NHÁP chưa trừ bảo hiểm mà hồ sơ có mức trừ → nhắc trước khi duyệt (công nhân không thấy)
     const bh = p.bao_hiem !== undefined ? p.bao_hiem : tuTru(p, /bảo hiểm/i);
-    const nhacBh = !congNhan && p.docstatus === 0 && !bh && p.bhxh_ho_so > 0
-        ? `<div class="ns-risk-bar ns-warn-bar ns-pl-bao"><span>Hồ sơ ghi trừ bảo hiểm <b>${esc(dong(p.bhxh_ho_so))}</b>/tháng nhưng phiếu này chưa trừ (ô Bảo hiểm = 0) — kiểm lại trước khi duyệt.</span></div>` : '';
+    // sx D248 (p.bh_o_phieu_nhat): bảo hiểm của người này trừ ở phiếu công nhật — phiếu công nhật cùng tháng đã trừ thì
+    // không nhắc; chưa có phiếu công nhật / phiếu đó cũng chưa trừ thì nhắc đúng chỗ cần kiểm.
+    const canNhacBh = !congNhan && p.docstatus === 0 && !bh && p.bhxh_ho_so > 0;
+    const nhacBh = !canNhacBh ? '' : !p.bh_o_phieu_nhat
+        ? `<div class="ns-risk-bar ns-warn-bar ns-pl-bao"><span>Hồ sơ ghi trừ bảo hiểm <b>${esc(dong(p.bhxh_ho_so))}</b>/tháng nhưng phiếu này chưa trừ (ô Bảo hiểm = 0) — kiểm lại trước khi duyệt.</span></div>`
+        : p.bh_phieu_nhat > 0 ? ''
+            : `<div class="ns-risk-bar ns-warn-bar ns-pl-bao"><span>Hồ sơ ghi trừ bảo hiểm <b>${esc(dong(p.bhxh_ho_so))}</b>/tháng. Bảo hiểm của người này trừ ở phiếu lương <b>công nhật</b>, nhưng tháng này ${p.bh_phieu_nhat === 0 ? 'phiếu công nhật cũng chưa trừ' : 'chưa có phiếu công nhật'} — kiểm lại trước khi duyệt.</span></div>`;
     const thucNhan = [
         hang('Thực nhận', esc(dong(p.thuc_nhan)), { lop: 'ns-pl-row-tong ns-pl-row-thuc', phu: 'Tổng thu nhập − tổng khấu trừ' }),
         !khoan && p.chuyen_khoan ? hang('Trong đó chuyển khoản', esc(dong(p.chuyen_khoan)), { lop: 'ns-pl-row-phu' }) : '',
