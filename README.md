@@ -78,7 +78,8 @@ ns/
     xu_ly_luong.py         bảng lương tháng: ngay_san_xuat (HR, phiếu nháp) · duyet (chỉ quản trị viên) — 01/12/2026
   events/employee.py       đồng bộ ns_dong_bhxh ← custom_bảo_hiểm; sự kiện tự động (khoa_tu_dong idempotent)
   salaryday.py             P1: tinh_lai (port y nguyên Client Script) · validate_hook · doi_chieu
-  in_phieu.py              dữ liệu trang in phiếu lương: số tiền bằng chữ, định dạng, bảng sản lượng / từng ngày
+  in_phieu.py              dữ liệu trang in phiếu lương: số tiền bằng chữ, định dạng, bảng sản lượng / từng ngày,
+                           khoán: khấu trừ + lịch + từng ngày từng sản phẩm như thẻ web; địa chỉ công ty
   quy_che.py               quy chế lương 09/TB-HGC: kiem (tham số site ↔ quy chế, sua=1 ghi SX Settings) · tinh_lai_thang (công nhật + khoán)
   setup/backfill.py        §3.5
   setup/install.py         dam_bao_role: tạo role NS Cong Nhan nếu thiếu (after_install / after_migrate)
@@ -377,8 +378,8 @@ phiếu trên app; in phiếu lương công nhật và công khoán — mẫu ch
   Công nhật: *Trạng thái* "Dự thảo" → "Đã duyệt". Huỷ duyệt vẫn làm trên ERPNext.
 - **In** — trang `/inphieuluong?loai=nhat|khoan&names=…&kho=a4|a5` (vai HR; khách → đăng nhập rồi quay lại; công nhân →
   403). Nút *🖨️ In* ở từng dòng, trong phiếu, hồ sơ → *Công & lương* (cả khoán), hoặc tick chọn → *In N phiếu* (không
-  chọn = mọi phiếu đang xem). Mẫu: đầu phiếu công ty (tên / địa chỉ / MST / ĐT / logo từ Company mặc định; site_config
-  `ns_in_ten_cong_ty` ghi đè tên in) · PHIẾU LƯƠNG tháng, số phiếu, dấu *Đã duyệt* / *Tạm tính* · họ tên, mã, bộ phận,
+  chọn = mọi phiếu đang xem). Mẫu: đầu phiếu công ty (tên / MST / ĐT / logo từ Company mặc định; site_config
+  `ns_in_ten_cong_ty` ghi đè tên in; địa chỉ — xem mục 03/12/2026 bên dưới) · PHIẾU LƯƠNG tháng, số phiếu, dấu *Đã duyệt* / *Tạm tính* · họ tên, mã, bộ phận,
   hình thức · 4 chỉ số (ngày SX, ngày công, làm thêm / số mã hàng, lương cơ bản / lương SP) · hai bảng *thu nhập* /
   *khấu trừ* (lý do phạt) + hai dòng tổng thẳng hàng · **THỰC NHẬN** + **bằng chữ** + chuyển khoản / tiền mặt · khoán:
   bảng sản lượng (mã, cách làm, số lượng, đơn giá, thành tiền; làm theo giờ; dòng chưa có giá tô đỏ) + dòng *phụ trội
@@ -392,6 +393,45 @@ lùi savepoint), `scripts/test-inphieu.py` (bằng chữ 27 số mẫu, số li�
 HTML), `scripts/test-giaodien.mjs` (gõ ngày SX từng dòng / cả tháng, chọn dòng, In mở đúng phiếu, Duyệt, HR User không
 thấy nút Duyệt, công nhân 403); in thử ra PDF bằng Chromium: A4 đúng 1 trang / phiếu, A5 đúng 2 phiếu / trang; thử phá
 19/19.
+
+### Bản in phiếu KHOÁN: đủ như web + bảng kê sản lượng từng ngày (03/12/2026)
+
+Yêu cầu: "cập nhật mẫu in phiếu lương công khoán: địa chỉ công ty Đường An Lưu, Cụm công nghiệp Cẩm Thượng, phường
+Thành Đông, thành phố Hải Phòng · phần sản lượng theo ngày cần in chi tiết ngày đó làm những sản phẩm gì, số lượng bao
+nhiêu · toàn bộ phiếu lương cần thể hiện nội dung như khi công nhân vào xem phiếu lương trên web".
+
+- **Địa chỉ** in trên đầu MỌI phiếu (khoán lẫn công nhật — cùng một đầu phiếu công ty) là dòng cố định
+  `in_phieu.DIA_CHI_CONG_TY`; không lấy Address của Company trên site nữa. Công ty chuyển địa chỉ: đặt site_config
+  `ns_in_dia_chi` (không phải sửa mã).
+- **Khổ A4, phiếu khoán = phiếu lương + tờ BẢNG KÊ SẢN LƯỢNG kèm theo**:
+  - *Trang 1 — phiếu lương* (luôn vừa một trang, chữ ký ở cuối trang): đầu phiếu, người lao động, 4 chỉ số · thu nhập ·
+    **khấu trừ đủ dòng như web**: bảo hiểm xã hội và các khoản phạt LUÔN có (0 đồng ghi *Tháng này không trừ* / *Không có
+    lỗi phạt*; sx D248 ghi *Đã trừ … ở phiếu lương công nhật*), TỪNG lỗi phạt một dòng con (số lần × mức phạt), *khấu
+    trừ khác* nếu tổng trên phiếu lệch · thực nhận + bằng chữ · ghi chú · cảnh báo *N dòng sản phẩm chưa có đơn giá* ·
+    **lịch thu nhập từng ngày** (Thứ 2 → Chủ nhật, ô ghi đủ số thu nhập ngày, Chủ nhật / ngày lễ tô đỏ) · chữ ký.
+  - *Tờ bảng kê* (trang mới, dài mấy trang cũng được): **sản lượng trong tháng** (gộp theo mã — bảng cũ, + dòng phụ
+    trội Chủ nhật / lễ) rồi **sản lượng TỪNG NGÀY**: mỗi ngày một khối — đầu ngày (ngày · thứ · *tính như Chủ nhật* ·
+    chấm ăn; dòng ghi gộp cả tháng của sx D249 ghi *ăn ca ×26*), **mỗi sản phẩm một dòng** (tên · cách làm, số lượng,
+    đơn giá, thành tiền; làm theo giờ: số giờ; chưa có giá: ⚠), **cộng ngày** = thu nhập ngày của phiếu kèm phép tính
+    *lương SP × hệ số + tiền ăn*. Đúng từng ô với bảng *Từng ngày* công nhân thấy ở `/phieuluong`. Hai cột báo; một ngày
+    không gãy qua cột / trang; đầu bảng (tên người + tháng, *tạm tính*) lặp lại ở đầu mỗi cột, mỗi trang. Cuối bảng kê:
+    lương sản phẩm + tiền ăn cả tháng (số của phiếu).
+  - Vì sao tách tờ: đặt bảng ngày trước chữ ký thì phiếu nào vừa kín trang là chữ ký rơi một mình sang trang trắng, và
+    trang có chữ ký không còn số tiền nào. Phiếu 26 ngày × 3–4 sản phẩm: 1 trang phiếu + 2 trang bảng kê.
+  - Lề giấy A4 chuyển sang `@page` (10mm trên, 9mm dưới) — trang hai trở đi của bảng kê vẫn có lề; phiếu cao đúng một
+    trang trừ lề (277mm). Phiếu công nhật A4 vẫn 1 trang, mẫu không đổi (ngoài địa chỉ).
+- **Khổ A5** (2 phiếu / tờ) là **bản gọn**: không lịch, không bảng kê từng ngày; khoán giữ bảng sản lượng trong tháng
+  trên phiếu, khấu trừ đủ dòng. Nút in ở app mở sẵn khổ A4.
+- Mã: `ns/in_phieu.py` (`_khau_tru_khoan`, `_ngay_khoan`, `_lich_khoan` — port ĐÚNG các mục của thẻ web
+  `components/phieu_luong.js`; sửa mục nào ở thẻ web thì sửa cả ở đây), mẫu `ns/www/inphieuluong.html` (macro
+  `bang_thang`, `bang_ngay`, khối `.ke`). Không đổi view-model, không đổi DocType, không đổi giao diện app.
+- Test: `test-inphieu.py` (54 kiểm tra: địa chỉ + ghi đè, khấu trừ, từng ngày từng sản phẩm, phép tính, lịch — tuần,
+  ngày lệch tháng, ngày lễ, chưa giá, gõ nhầm năm —, bố cục phiếu / bảng kê, A5, thoát HTML), `test-giaodien.mjs`
+  (Chromium: bảng từng ngày và bảng tháng trên giấy = trên web **từng ô**; mọi khoản thu nhập / khấu trừ của web có trên
+  giấy; in ra PDF đếm trang: phiếu 4 ngày 2 trang, phiếu 26 ngày đủ 26 ngày 3–4 trang, công nhật 1 trang, A5 2 phiếu 1
+  tờ; không ô nào tràn cột); thử phá 40/40.
+- **Deploy**: chỉ đổi Python + template → `git pull` → `bench restart` (không migrate, không build; build marker giữ
+  nguyên).
 
 ## Quy chế lương 09/TB-HGC (áp dụng 01/11/2026) — rà soát 01/12/2026
 

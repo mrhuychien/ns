@@ -34,9 +34,9 @@
    overflow: hidden; display: flex; flex-direction: column; }
  .a4 .phieu { min-height: 297mm; padding: 12mm 13mm 9mm; }
  .a5 .phieu { min-height: 148mm; padding: 6mm 9mm 4mm; font-size: 8.4pt; }
- .phieu.tam-tinh::after { content: "TẠM TÍNH"; position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%) rotate(-24deg);
+ .phieu.tam-tinh::after { content: "TẠM TÍNH"; position: absolute; left: 50%; top: 136mm; transform: translate(-50%, -50%) rotate(-24deg);
    font-size: 78pt; font-weight: 800; letter-spacing: .12em; color: rgba(180, 35, 24, .065); pointer-events: none; white-space: nowrap; }
- .a5 .phieu.tam-tinh::after { font-size: 52pt; }
+ .a5 .phieu.tam-tinh::after { font-size: 52pt; top: 46%; }
  .phieu > * { position: relative; z-index: 1; }
 
  /* đầu phiếu */
@@ -119,7 +119,7 @@
  .gc { margin-top: 2mm; font-size: 8.4pt; color: var(--phu); }
 
  /* sản lượng khoán, từng ngày */
- .muc { margin: 4mm 0 1.4mm; font-size: 8.2pt; font-weight: 800; letter-spacing: .06em; color: var(--nhan); }
+ .muc { margin: 4mm 0 1.4mm; font-size: 8.2pt; font-weight: 800; letter-spacing: .06em; color: var(--nhan); break-after: avoid; }
  .a5 .muc { margin-top: 3mm; }
  .sp td, .sp th, .ngay td, .ngay th { font-size: 8pt; }
  .a5 .sp td, .a5 .sp th { font-size: 7.6pt; }
@@ -129,6 +129,55 @@
  .ngay td, .ngay th { padding: .45mm 1.1mm; font-size: 7.6pt; }
  tr.cn td { background: #fdf1f0; }
  tr.cn td.thu { color: var(--do); font-weight: 600; }
+ tr.con td { padding-top: .5mm; padding-bottom: .5mm; font-size: 8.4pt; color: var(--phu); }
+ tr.con td:nth-child(2) { padding-left: 4mm; }
+ tr.con .ghi { display: inline; margin-left: 1.4mm; }
+ .canh { margin-top: 2mm; padding: 1.2mm 2.4mm; border: 1px solid var(--do); border-radius: 1.5mm; color: var(--do);
+   font-size: 8.4pt; font-weight: 600; }
+
+ /* khoán — lịch thu nhập từng ngày (như lịch trên web) */
+ .lich { table-layout: fixed; border: 1px solid var(--ke); }
+ .lich th { text-align: center; padding: .7mm 1mm; }
+ .lich th.cn, .lich td.cn .lich-so, .lich td.cn .lich-tien { color: var(--do); }
+ .lich td { height: 5.4mm; padding: .3mm 1.4mm; border: 1px solid #e3e8ee; vertical-align: middle; font-size: 8pt; }
+ .lich td.trong { background: var(--nen); }
+ .lich-so { color: var(--phu); font-size: 7.4pt; }
+ .lich-tien { float: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+ .lich td.canh-o .lich-tien { color: var(--do); }
+
+ /* khoán — từng ngày từng sản phẩm: hai cột báo, mỗi ngày một khối không gãy qua cột / trang */
+ .ke-nhac { margin-top: 2.4mm; font-size: 8pt; }
+ /* lề hai bên hẹp hơn phiếu (9mm): cột tên sản phẩm rộng thêm, bớt tên phải xuống dòng → bớt trang giấy */
+ .ke { background: #fff; box-shadow: 0 2px 12px rgba(15, 29, 43, .14); margin-bottom: 14px; padding: 12mm 9mm 9mm; }
+ .ke-dau { display: flex; justify-content: space-between; align-items: flex-end; gap: 6mm; padding-bottom: 2.2mm;
+   border-bottom: 2.2px solid var(--nhan); }
+ .ke .muc:first-of-type { margin-top: 3mm; }
+ .ke-ten { font-size: 12pt; font-weight: 800; letter-spacing: .05em; color: var(--muc); }
+ .ke-phu { color: var(--phu); font-size: 8pt; margin-top: .4mm; }
+ .ke-nv { text-align: right; }
+ .ke-nv b { display: block; font-size: 10.5pt; text-transform: uppercase; }
+ .ke-nv span { color: var(--phu); font-size: 8pt; }
+ .ke-nv .dau-tt { margin: 0 0 0 2mm; }
+ .ke-tong { display: flex; justify-content: flex-end; gap: 4mm; align-items: baseline; margin-top: 2mm; padding: 1.2mm 1.6mm;
+   background: var(--nen); border-top: 1.4px solid var(--ke-dam); font-size: 8.6pt; break-inside: avoid; }
+ .ke-tong b { font-size: 10pt; font-variant-numeric: tabular-nums; }
+ .nct-cot { column-count: 2; column-gap: 4mm; column-rule: 1px solid var(--ke); }
+ .nct-cot.mot { column-count: 1; }      /* chỉ một ngày (ghi gộp cả tháng): hai cột thì đầu bảng một cột, dòng một cột */
+ .nct th.ai { text-transform: none; letter-spacing: 0; font-size: 7.8pt; color: var(--muc); background: none;
+   border-bottom: 0; padding-bottom: .2mm; }
+ .nct th.ai i { font-weight: 600; color: var(--do); }
+ .nct { table-layout: fixed; }
+ .nct td, .nct th { font-size: 7.6pt; padding: .45mm 1mm; line-height: 1.22; }
+ .nct th { text-transform: none; letter-spacing: 0; }
+ .nct tbody { break-inside: avoid; }
+ .nct thead, .nct thead tr { break-inside: avoid; break-after: avoid; }      /* không để đầu bảng nằm trơ cuối trang */
+ .nct td.chua { white-space: normal; }
+ .nct tr.nd td { background: var(--nen); border-top: 1px solid var(--ke-dam); border-bottom: 1px solid var(--ke); }
+ .nct tbody.cn tr.nd td { background: #fdf1f0; }
+ .nct tbody.cn tr.nd b, .nct .le { color: var(--do); }
+ .nct tr.nc td { border-bottom: 0; padding-bottom: 1.2mm; }
+ .nct .ghi { display: inline; font-size: 7pt; }
+ .nct td.ten { overflow-wrap: anywhere; }
 
  /* chữ ký */
  .ky { margin-top: auto; padding-top: 5mm; break-inside: avoid; }
@@ -147,18 +196,22 @@
    border-top: 1px solid var(--ke); color: var(--phu); font-size: 7pt; }
 
  @media print {
-   @page { size: A4 portrait; margin: 0; }
+   {# Khổ A4: lề trên / dưới nằm ở @page — phiếu khoán có bảng từng ngày dài sang trang hai, trang sau vẫn có lề (lề
+      đặt bằng padding của .phieu thì chỉ trang đầu có). Khổ A5 hai phiếu một tờ: tự chia đôi tờ giấy, lề 0. #}
+   @page { size: A4 portrait; margin: {{ '10mm 0 9mm' if kho == 'a4' else '0' }}; }
    html, body { background: #fff; }
    .tb { display: none; }
    .giay { width: auto; margin: 0; }
-   .phieu { box-shadow: none; margin: 0; }
-   .a4 .phieu { break-after: page; min-height: 296mm; }
+   .phieu { box-shadow: none; margin: 0; overflow: visible; }
+   .a4 .phieu { break-after: page; min-height: 277mm; padding-top: 2mm; padding-bottom: 0; }
    .a5 .phieu { min-height: 147.5mm; }
-   .a4 .phieu:last-child { break-after: auto; }
+   .a4 .phieu:last-child, .ke:last-child { break-after: auto; }
+   .ke { box-shadow: none; margin: 0; padding: 2mm 9mm 0; break-after: page; }
    .a5 .phieu { break-inside: avoid; }
    .a5 .phieu:nth-child(even) { border-top: 1px dashed var(--ke-dam); break-after: page; }
  }
- @media screen and (max-width: 820px) { .giay { width: auto; margin: 8px; } .phieu { min-height: 0 !important; } }
+ @media screen and (max-width: 820px) { .giay { width: auto; margin: 8px; } .phieu { min-height: 0 !important; }
+   .ke { padding: 5mm 4mm; } .nct-cot { column-count: 1; } }
 </style>
 </head>
 <body>
@@ -167,13 +220,45 @@
   {% if so_tam_tinh %}<span class="tb-canh">{{ so_tam_tinh }} phiếu tạm tính (chưa duyệt) — in ra ghi "TẠM TÍNH"</span>{% endif %}
   {% if thieu %}<span class="tb-canh">Không tìm thấy: {{ thieu|join(', ')|e }}</span>{% endif %}
   <span class="tb-gian"></span>
-  <span class="tb-kho">Khổ giấy:<a href="{{ url_a4|e }}" class="{{ 'on' if kho == 'a4' else '' }}" id="kho-a4">A4 · 1 phiếu / trang, đủ chi tiết</a><a href="{{ url_a5|e }}" class="{{ 'on' if kho == 'a5' else '' }}" id="kho-a5">A5 · 2 phiếu / trang</a></span>
+  <span class="tb-kho">Khổ giấy:<a href="{{ url_a4|e }}" class="{{ 'on' if kho == 'a4' else '' }}" id="kho-a4">A4 · đủ chi tiết từng ngày</a><a href="{{ url_a5|e }}" class="{{ 'on' if kho == 'a5' else '' }}" id="kho-a5">A5 · 2 phiếu / trang, bản gọn</a></span>
   <button type="button" class="tb-in" id="nut-in" onclick="window.print()">🖨️ In</button>
 </div>
 {% if not phieu %}
 <div class="trong">Không có phiếu nào để in.</div>
 {% else %}
 <div class="giay {{ kho }}">
+{# Bảng TỪNG NGÀY của phiếu khoán — như bảng Từng ngày trên web: mỗi ngày một khối (đầu ngày → từng sản phẩm → cộng
+   ngày). Hai cột báo cho đỡ giấy; bảng dài tự sang trang, đầu bảng (tên người + tháng) lặp lại ở đầu mỗi cột / trang. #}
+{% macro bang_thang(p) %}
+  <div class="muc">SẢN LƯỢNG TRONG THÁNG</div>
+  <table class="sp">
+    <thead><tr><th>#</th><th>Sản phẩm / công việc</th><th>Cách làm</th><th class="so">Số lượng</th><th class="so">Đơn giá</th><th class="so">Thành tiền</th></tr></thead>
+    <tbody>{% for g in p.san_pham %}<tr{% if g.chua_gia %} class="chua-gia"{% endif %}><td class="stt">{{ loop.index }}</td><td>{{ g.ten|e }}{% if g.chua_gia %} <span class="ghi">(chưa có đơn giá)</span>{% endif %}</td><td>{{ g.cach_lam|e }}</td><td class="so">{{ g.so_luong }}</td><td class="so">{{ g.don_gia }}</td><td class="so">{{ g.thanh_tien }}</td></tr>{% endfor %}</tbody>
+    <tfoot>
+      {% if p.phu_troi %}<tr><td colspan="5">Cộng sản lượng</td><td class="so">{{ p.cong_san_luong }}</td></tr>
+      <tr><td colspan="5">Phụ trội ngày Chủ nhật / ngày lễ (nhân hệ số)</td><td class="so">{{ p.phu_troi }}</td></tr>{% endif %}
+      <tr class="dam"><td colspan="5">Lương sản phẩm</td><td class="so">{{ p.luong_sp }}</td></tr>
+    </tfoot>
+  </table>
+{% endmacro %}
+{% macro bang_ngay(p) %}
+  <div class="nct-cot{{ ' mot' if p.ngay|length == 1 else '' }}">
+  <table class="nct">
+    <colgroup><col><col style="width: 12mm"><col style="width: 12.5mm"><col style="width: 17.5mm"></colgroup>
+    <thead><tr><th colspan="4" class="ai">{{ p.ten|e }} · tháng {{ '%02d' | format(p.thang) }}/{{ p.nam }}{% if p.tam_tinh %} · <i>tạm tính</i>{% endif %}</th></tr>
+      <tr><th>Sản phẩm / công việc</th><th class="so">SL</th><th class="so">Đơn giá</th><th class="so">Thành tiền</th></tr></thead>
+    {% for r in p.ngay %}
+    <tbody{% if r.he_so %} class="cn"{% endif %}>
+      <tr class="nd"><td colspan="4"><b>{{ r.ngay }}{% if r.thu %} · {{ r.thu|e }}{% endif %}</b>{% if r.le %} <span class="le">· tính như Chủ nhật</span>{% endif %}{% if r.an %} <span class="ghi">· {{ r.an }}</span>{% endif %}</td></tr>
+      {% for g in r.sp %}<tr{% if g.chua_gia %} class="chua-gia"{% endif %}><td class="ten">{{ g.ten|e }}{% if g.cach_lam %} <span class="ghi">· {{ g.cach_lam|e }}</span>{% endif %}</td><td class="so">{{ g.so_luong }}</td><td class="so{{ ' chua' if g.chua_gia else '' }}">{% if g.chua_gia %}⚠ chưa có giá{% else %}{{ g.don_gia }}{% endif %}</td><td class="so">{{ g.thanh_tien }}</td></tr>
+      {% endfor %}
+      <tr class="nc"><td colspan="3">Cộng ngày{% if r.phep_tinh %} <span class="ghi">({{ r.phep_tinh }})</span>{% endif %}</td><td class="so"><b>{{ r.thu_nhap }}</b></td></tr>
+    </tbody>
+    {% endfor %}
+  </table>
+  </div>
+  <div class="ghi">Ngày tô hồng: Chủ nhật / ngày tính như Chủ nhật — lương sản phẩm nhân hệ số. Cộng ngày = lương sản phẩm × hệ số + tiền ăn.</div>
+{% endmacro %}
 {% for p in phieu %}
 <section class="phieu{{ ' tam-tinh' if p.tam_tinh else '' }}" data-phieu="{{ p.name|e }}">
   <header class="dau">
@@ -210,7 +295,8 @@
     <table class="tru">
       <thead><tr><th colspan="2">Các khoản khấu trừ</th><th class="so">Số tiền (đ)</th></tr></thead>
       <tbody>
-      {% for x in p.khau_tru %}<tr><td class="stt">{{ loop.index }}</td><td>{{ x.ten|e }}{% if x.chu %}<div class="ghi">{{ x.chu|e }}</div>{% endif %}</td><td class="so">{{ x.tien }}</td></tr>
+      {% set dem = namespace(n=0) %}
+      {% for x in p.khau_tru %}{% if not x.con %}{% set dem.n = dem.n + 1 %}{% endif %}<tr{% if x.con %} class="con"{% endif %}><td class="stt">{{ '' if x.con else dem.n }}</td><td>{{ x.ten|e }}{% if x.chu %}<div class="ghi">{{ x.chu|e }}</div>{% endif %}</td><td class="so">{{ x.tien }}</td></tr>
       {% else %}<tr><td colspan="3" class="khong">Không có khoản khấu trừ</td></tr>{% endfor %}
       </tbody>
     </table>
@@ -226,38 +312,36 @@
     {% elif p.stk %}<div class="tn-tt">Tài khoản nhận lương: {{ p.stk|e }}{% if p.ngan_hang %} ({{ p.ngan_hang|e }}){% endif %}</div>{% endif %}
   </div>
   {% if p.ghi_chu %}<div class="gc">Ghi chú: {{ p.ghi_chu|e }}</div>{% endif %}
+  {% if p.chua_gia %}<div class="canh">⚠ {{ p.chua_gia }} dòng sản phẩm chưa có đơn giá (đang tính 0 đồng) — phòng lương đang cập nhật.</div>{% endif %}
 
-  {% if p.san_pham %}
-  <div class="muc">SẢN LƯỢNG TRONG THÁNG</div>
-  <table class="sp">
-    <thead><tr><th>#</th><th>Sản phẩm / công việc</th><th>Cách làm</th><th class="so">Số lượng</th><th class="so">Đơn giá</th><th class="so">Thành tiền</th></tr></thead>
-    <tbody>{% for g in p.san_pham %}<tr{% if g.chua_gia %} class="chua-gia"{% endif %}><td class="stt">{{ loop.index }}</td><td>{{ g.ten|e }}{% if g.chua_gia %} <span class="ghi">(chưa có đơn giá)</span>{% endif %}</td><td>{{ g.cach_lam|e }}</td><td class="so">{{ g.so_luong }}</td><td class="so">{{ g.don_gia }}</td><td class="so">{{ g.thanh_tien }}</td></tr>{% endfor %}</tbody>
-    <tfoot>
-      {% if p.phu_troi %}<tr><td colspan="5">Cộng sản lượng</td><td class="so">{{ p.cong_san_luong }}</td></tr>
-      <tr><td colspan="5">Phụ trội ngày Chủ nhật / ngày lễ (nhân hệ số)</td><td class="so">{{ p.phu_troi }}</td></tr>{% endif %}
-      <tr class="dam"><td colspan="5">Lương sản phẩm</td><td class="so">{{ p.luong_sp }}</td></tr>
-    </tfoot>
+  {% if kho == 'a4' and p.lich %}
+  <div class="muc">LỊCH THU NHẬP TỪNG NGÀY (đồng)</div>
+  <table class="lich">
+    <thead><tr>{% for t in ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'] %}<th{% if loop.last %} class="cn"{% endif %}>{{ t }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for tuan in p.lich %}<tr>{% for o in tuan %}{% if o %}<td class="{{ 'cn' if o.cn else '' }}{{ ' canh-o' if o.canh else '' }}"><span class="lich-so">{{ o.so }}</span>{% if o.tien %}<span class="lich-tien">{{ o.tien }}</span>{% endif %}</td>{% else %}<td class="trong"></td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
   </table>
   {% endif %}
 
-  {% if kho == 'a4' and p.ngay %}
+  {# Khoán khổ A4: sản lượng (cả tháng + từng ngày) nằm ở tờ BẢNG KÊ kèm theo; khổ A5 bản gọn giữ bảng tháng trên phiếu #}
+  {% if kho == 'a4' and p.ke %}
+  <div class="ghi ke-nhac">Sản lượng trong tháng và từng ngày (ngày nào làm sản phẩm gì, số lượng, đơn giá, thành tiền): xem BẢNG KÊ SẢN LƯỢNG kèm theo phiếu này.</div>
+  {% elif p.san_pham %}
+{{ bang_thang(p) }}
+  {% endif %}
+
+  {% if kho == 'a4' and p.ngay and p.loai == 'nhat' %}
   {# Ba cột (≤ 11 dòng mỗi cột): tháng 31 ngày vẫn gọn trong một trang A4 #}
   {% set k = ((p.ngay|length) + 2) // 3 %}
-  <div class="muc">{{ 'CHẤM CÔNG TỪNG NGÀY' if p.loai == 'nhat' else 'THU NHẬP TỪNG NGÀY' }}</div>
+  <div class="muc">CHẤM CÔNG TỪNG NGÀY</div>
   <div class="ngay-3">
     {% for khuc in [p.ngay[:k], p.ngay[k:2*k], p.ngay[2*k:]] if khuc %}
     <table class="ngay">
-      {% if p.loai == 'nhat' %}
       <thead><tr><th>Ngày</th><th>Thứ</th><th class="so">Công</th><th class="so">Thêm giờ</th></tr></thead>
       <tbody>{% for r in khuc %}<tr{% if r.he_so %} class="cn"{% endif %}><td>{{ r.ngay }}</td><td class="thu">{{ r.thu }}{% if r.he_so %} ×{% endif %}</td><td class="so">{{ r.cong }}</td><td class="so">{{ r.them }}</td></tr>{% endfor %}</tbody>
-      {% else %}
-      <thead><tr><th>Ngày</th><th>Thứ</th><th>Ăn</th><th class="so">Lương SP</th><th class="so">Thu nhập</th></tr></thead>
-      <tbody>{% for r in khuc %}<tr{% if r.he_so %} class="cn"{% endif %}><td>{{ r.ngay }}</td><td class="thu">{{ r.thu }}{% if r.he_so %} ×{% endif %}</td><td>{{ r.an }}</td><td class="so">{{ r.luong_sp }}</td><td class="so">{{ r.thu_nhap }}</td></tr>{% endfor %}</tbody>
-      {% endif %}
     </table>
     {% endfor %}
   </div>
-  <div class="ghi">Dòng tô hồng (×): Chủ nhật / ngày tính như Chủ nhật — {{ 'công tính hệ số làm thêm' if p.loai == 'nhat' else 'lương sản phẩm nhân hệ số' }}.</div>
+  <div class="ghi">Dòng tô hồng (×): Chủ nhật / ngày tính như Chủ nhật — công tính hệ số làm thêm.</div>
   {% endif %}
 
   <div class="ky">
@@ -271,6 +355,25 @@
   </div>
   <footer class="chan"><span>In lúc {{ ngay_in }}{% if p.tam_tinh %} · TẠM TÍNH — số còn thay đổi, chưa phải phiếu chính thức{% endif %}</span><span>Thắc mắc về lương xin liên hệ phòng Nhân sự.</span></footer>
 </section>
+{% if kho == 'a4' and p.ke %}
+{# Trang đầu là phiếu lương trọn vẹn (các khoản, thực nhận, lịch, chữ ký ở cuối trang); sản lượng là tờ BẢNG KÊ kèm theo,
+   bắt đầu trang mới và dài bao nhiêu trang cũng được — chữ ký luôn nằm cùng trang với số tiền, không rơi một mình sang
+   trang trắng (bảng ngày đặt trước chữ ký thì cứ phiếu nào vừa kín trang là chữ ký sang trang sau). #}
+<section class="ke" data-ke="{{ p.name|e }}">
+  <header class="ke-dau">
+    <div><div class="ke-ten">BẢNG KÊ SẢN LƯỢNG</div>
+      <div class="ke-phu">Kèm phiếu lương tháng {{ '%02d' | format(p.thang) }}/{{ p.nam }} · Số phiếu: {{ p.name|e }}</div></div>
+    <div class="ke-nv"><b>{{ p.ten|e }}</b><span>{{ p.employee|e }}{% if p.bo_phan %} · {{ p.bo_phan|e }}{% endif %}</span>{% if p.tam_tinh %}<span class="dau-tt tt-tam">Tạm tính</span>{% endif %}</div>
+  </header>
+  {% if p.san_pham %}{{ bang_thang(p) }}{% endif %}
+  {% if p.ngay %}
+  <div class="muc">SẢN LƯỢNG TỪNG NGÀY (đồng)</div>
+{{ bang_ngay(p) }}
+  {% endif %}
+  <div class="ke-tong"><span>Cả tháng, như trên phiếu lương: lương sản phẩm</span><b>{{ p.luong_sp }}</b>{% if p.tien_an %}<span>+ tiền ăn</span><b>{{ p.tien_an }}</b>{% endif %}<span>đồng</span></div>
+  <footer class="chan"><span>In lúc {{ ngay_in }}{% if p.tam_tinh %} · TẠM TÍNH — số còn thay đổi, chưa phải phiếu chính thức{% endif %}</span><span>{{ (cong_ty.ten or '')|e }}</span></footer>
+</section>
+{% endif %}
 {% endfor %}
 </div>
 {% endif %}

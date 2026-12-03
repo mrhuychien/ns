@@ -802,6 +802,94 @@ try {
         await chup(p, 'in-khoan-cong-nhat');
         await ctx.close();
     }
+
+    console.log('\n-- bản in phiếu KHOÁN (03/12/2026): đủ nội dung như công nhân xem trên web; từng ngày từng sản phẩm --');
+    await seed();
+    await fetch(`${GOCURL}/__test/dai`);
+    // Số trang của bản in thật (Chromium in ra PDF, cỡ giấy + lề theo @page của trang)
+    const soTrang = async (p) => ((await p.pdf({ printBackground: true, preferCSSPageSize: true })).toString('latin1')
+        .match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
+    {
+        // Công nhân An xem phiếu tháng 11 trên điện thoại — nguồn so sánh
+        const cn = await moTrang('an@x');
+        await cn.p.goto(`${GOCURL}/phieuluong#2026-11`, { waitUntil: 'domcontentloaded' });
+        await cn.p.waitForSelector('#cn-phieu .ns-pl-ngay');
+        const web = await bangNgay(cn.p, '#cn-phieu .ns-pl-ngay');
+        // Hai danh sách đầu của thẻ phiếu lương: Thu nhập, Khấu trừ (danh sách sau là Thực nhận, Sản phẩm trong tháng)
+        const khoan = await cn.p.$$eval('#cn-phieu .ns-pl-list', (ds) => ds.slice(0, 2).flatMap((d) => [...d.querySelectorAll('.ns-pl-row')]).map((r) => [
+            r.querySelector('.ns-pl-row-ten').firstChild.textContent.trim(),
+            (r.querySelector('.ns-pl-phu') || {}).textContent || '',
+            r.querySelector('.ns-pl-row-so').textContent.replace(/[^\d]/g, '')]));
+        const thang = await cn.p.$$eval('#cn-phieu .ns-pl-list', (ds) => [...ds[3].querySelectorAll('.ns-pl-row')].map((r) => [
+            r.querySelector('.ns-pl-row-ten').firstChild.textContent.trim(), r.querySelector('.ns-pl-row-so').textContent.replace(/[^\d]/g, '')]));
+        const oCoTien = (await oLich(cn.p)).filter((o) => o.nut).length;
+        await cn.ctx.close();
+
+        const { ctx, p } = await moTrang('hr@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/inphieuluong?loai=khoan&names=PL-2026-11-HR-EMP-00001`, { waitUntil: 'domcontentloaded' });
+        const giay = await bangNgay(p, '.nct');
+        kiem('bảng TỪNG NGÀY trên giấy = bảng Từng ngày công nhân thấy trên web, TỪNG Ô: 4 ngày, mỗi sản phẩm một dòng (tên · cách làm, số lượng, đơn giá, thành tiền), cộng ngày kèm phép tính',
+            web.length === 4 && JSON.stringify(giay) === JSON.stringify(web), `web ${JSON.stringify(web)}\n      giấy ${JSON.stringify(giay)}`);
+        const chu = gon(await p.innerText('.phieu')).toLowerCase();
+        const thieu = khoan.filter(([ten, phu, tien]) => !chu.includes(ten.toLowerCase()) || (phu && !chu.includes(phu.toLowerCase()))
+            || !chu.replace(/[^\d ]/g, '').includes(tien));
+        kiem('mọi khoản thu nhập / khấu trừ công nhân thấy trên web (tên, lời giải thích, số tiền) đều có trên giấy — kể cả "Bảo hiểm xã hội 0 đ · Tháng này không trừ"',
+            khoan.length === 6 && thieu.length === 0 && khoan.some(([ten, phu]) => ten === 'Bảo hiểm xã hội' && phu === 'Tháng này không trừ'),
+            JSON.stringify(thieu.length ? thieu : khoan));
+        const lich = await p.$$eval('.lich td', (o) => o.map((x) => [x.className.trim(), x.querySelector('.lich-so')?.textContent || '', x.querySelector('.lich-tien')?.textContent || '']));
+        kiem('lịch thu nhập từng ngày: số ô có tiền = số ngày bấm được trên lịch web; ghi đủ số (15.437.500, không viết gọn "15,4tr"); Chủ nhật 01/11 tô đỏ',
+            lich.filter((o) => o[2]).length === oCoTien && oCoTien === 4 && lich.some((o) => o[1] === '4' && o[2] === '15.437.500')
+            && lich.some((o) => o[0] === 'cn' && o[1] === '1' && o[2] === '277.400'), JSON.stringify(lich.filter((o) => o[2])));
+        const bangThang = await p.$$eval('.ke .sp tbody tr', (rs) => rs.map((r) => [r.cells[1].firstChild.textContent.trim(), r.cells[5].textContent.replace(/[^\d]/g, '')]));
+        kiem('bảng Sản phẩm trong tháng trên giấy = danh sách trên web (cùng mã, cùng thứ tự, cùng thành tiền)',
+            thang.length === 6 && JSON.stringify(bangThang) === JSON.stringify(thang), `web ${JSON.stringify(thang)}\n      giấy ${JSON.stringify(bangThang)}`);
+        kiem('đầu phiếu in địa chỉ công ty mới; sản phẩm chưa có giá được báo ở đầu phiếu và ngay tại dòng',
+            gon(await p.textContent('.dau .ct')).includes('Đường An Lưu, Cụm công nghiệp Cẩm Thượng, phường Thành Đông, thành phố Hải Phòng')
+            && gon(await p.textContent('.phieu .canh')).includes('1 dòng sản phẩm chưa có đơn giá')
+            && gon(await p.textContent('.nct tr.chua-gia')).includes('⚠ chưa có giá'));
+        kiem('tên sản phẩm có thẻ HTML in ra nguyên chữ, không thành thẻ (bảng ngày + bảng tháng)',
+            (await p.$$('.nct td i, .sp td i')).length === 0 && gon(await p.textContent('.nct')).includes('Bánh <i>lạ</i>')
+            && gon(await p.textContent('.sp')).includes('Bánh <i>lạ</i>'));
+        kiem('tên sản phẩm rất dài xuống dòng TRONG cột của nó — hai cột không đè lên nhau, trang không tràn ngang',
+            await p.evaluate(() => {
+                const c = document.querySelector('.nct-cot').getBoundingClientRect();
+                return [...document.querySelectorAll('.nct td')].every((td) => {
+                    const r = td.getBoundingClientRect();
+                    return r.left >= c.left - 1 && r.right <= c.right + 1 && td.scrollWidth <= td.clientWidth + 1;
+                }) && document.documentElement.scrollWidth <= window.innerWidth;
+            }));
+        // Trang đầu = phiếu lương trọn vẹn: khối .phieu (tới hết chữ ký + chân trang) cao đúng một trang giấy trừ lề
+        await p.emulateMedia({ media: 'print' });
+        const caoPhieu = await p.$eval('.phieu', (e) => e.getBoundingClientRect().height * 25.4 / 96);
+        const kyTrongPhieu = await p.$eval('.phieu', (e) => !!e.querySelector('.ky') && !e.querySelector('.nct, .sp'));
+        await p.emulateMedia({ media: null });          // trả về mặc định — để 'screen' thì page.pdf() in theo CSS màn hình
+        kiem('BỐ CỤC: phiếu lương (các khoản, thực nhận, lịch, chữ ký) vừa đúng MỘT trang A4; sản lượng ở tờ bảng kê kèm theo → 2 trang, không trang nào chỉ có chữ ký',
+            Math.abs(caoPhieu - 277) < 0.6 && kyTrongPhieu && (await p.$$('.ke')).length === 1 && (await soTrang(p)) === 2,
+            `${caoPhieu.toFixed(1)}mm, ${await soTrang(p)} trang`);
+        await chup(p, 'in-khoan-day-du');
+
+        await p.goto(`${GOCURL}/inphieuluong?loai=khoan&names=PL-2026-9-HR-EMP-00001`, { waitUntil: 'domcontentloaded' });
+        const ngayIn = await p.$$eval('.nct tbody', (tb) => tb.map((t) => ({
+            dau: t.rows[0].textContent.replace(/\s+/g, ' ').trim().slice(0, 5), dong: t.rows.length,
+            cong: t.rows[t.rows.length - 1].cells[1].textContent.trim() })));
+        const cot = await p.evaluate(() => getComputedStyle(document.querySelector('.nct-cot')).columnCount);
+        const n = await soTrang(p);
+        kiem('phiếu 26 ngày: in ĐỦ 26 ngày (01/09 → 26/09), mỗi ngày đủ dòng sản phẩm + cộng ngày; bảng hai cột; bảng kê dài tự sang trang chứ không cắt (phiếu 1 trang + bảng kê 2–3 trang)',
+            ngayIn.length === 26 && ngayIn[0].dau === '01/09' && ngayIn[25].dau === '26/09' && ngayIn.every((x, i) => x.dong === 2 + 3 + ((i + 1) % 2) && x.cong)
+            && cot === '2' && n >= 3 && n <= 4, `${ngayIn.length} ngày, ${cot} cột, ${n} trang`);
+        kiem('mỗi ngày là một khối KHÔNG gãy qua cột / trang; đầu bảng (tên + tháng) là thead để trình duyệt lặp lại ở mỗi cột, mỗi trang',
+            await p.evaluate(() => getComputedStyle(document.querySelector('.nct tbody')).breakInside === 'avoid'
+                && getComputedStyle(document.querySelector('.muc')).breakAfter === 'avoid'
+                && document.querySelector('.nct thead .ai').textContent.includes('Nguyễn Thị An · tháng 09/2026')));
+        await chup(p, 'in-khoan-dai');
+
+        await p.goto(`${GOCURL}/inphieuluong?loai=nhat&names=PLC-0010`, { waitUntil: 'domcontentloaded' });
+        kiem('phiếu CÔNG NHẬT A4 vẫn đúng MỘT trang (lề chuyển sang @page — phiếu không được tràn sang trang trắng), mẫu cũ: không lịch, không bảng sản lượng ngày',
+            (await soTrang(p)) === 1 && !(await p.$('.lich')) && !(await p.$('.nct')) && !!(await p.$('.ngay-3')), String(await soTrang(p)));
+        await p.goto(`${GOCURL}/inphieuluong?loai=nhat&names=PLC-0010,PLC-0011&kho=a5`, { waitUntil: 'domcontentloaded' });
+        kiem('khổ A5: hai phiếu công nhật vẫn nằm trên MỘT tờ A4', (await soTrang(p)) === 1, String(await soTrang(p)));
+        await ctx.close();
+    }
     await seed();
 } catch (e) {
     hong += 1;

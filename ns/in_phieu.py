@@ -5,15 +5,26 @@ Số liệu lấy từ CÙNG view-model công nhân thấy ở /phieuluong và p
 in ra không thể khác số trên màn hình. Ở đây chỉ định dạng: số tiền kiểu Việt (6.950.000), số tiền bằng chữ, dòng
 giải thích từng khoản, bảng sản lượng khoán (đối chiếu phần phụ trội Chủ nhật / ngày lễ để cộng ra đúng lương sản phẩm),
 bảng từng ngày (khổ A4). Phiếu nháp ghi TẠM TÍNH.
+
+Phiếu KHOÁN (yêu cầu 03/12/2026: "phần sản lượng theo ngày cần in chi tiết ngày đó làm những sản phẩm gì, số lượng bao
+nhiêu; toàn bộ phiếu lương cần thể hiện nội dung như khi công nhân vào xem phiếu lương trên web"): bản in mang ĐÚNG các
+mục của thẻ phiếu lương trên web (public/ns/components/phieu_luong.js) — khấu trừ luôn đủ dòng bảo hiểm + phạt + từng
+lỗi, lịch thu nhập từng ngày, sản phẩm trong tháng, TỪNG NGÀY từng sản phẩm (số lượng × đơn giá = thành tiền, cộng
+ngày). Sửa mục nào ở thẻ web thì sửa cả ở đây.
 """
+import calendar
+from datetime import date, timedelta
+
 import frappe
 from frappe import _
-from frappe.utils import flt, now_datetime
+from frappe.utils import cint, flt, now_datetime
 
 from ns.api.phieu_luong import xem_doc
 
 CHU_SO = ("không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín")
 DON_VI = ("", " nghìn", " triệu", " tỷ", " nghìn tỷ", " triệu tỷ")
+# Địa chỉ in trên đầu phiếu lương (chủ xưởng đọc 03/12/2026). Công ty chuyển địa chỉ: site_config `ns_in_dia_chi`.
+DIA_CHI_CONG_TY = "Đường An Lưu, Cụm công nghiệp Cẩm Thượng, phường Thành Đông, thành phố Hải Phòng"
 
 
 def _doc_ba_so(n, day_du):
@@ -85,11 +96,14 @@ def _ngay_vn(d):
 
 
 def cong_ty():
-    """Tên, địa chỉ, MST, điện thoại, logo của công ty mặc định — thiếu gì bỏ đó. site_config ns_in_ten_cong_ty ghi đè
-    tên in trên phiếu (vd tên đầy đủ "Công ty Cổ phần Hoàng Giang" khi tên Company trên site viết tắt)."""
+    """Tên, MST, điện thoại, logo của công ty mặc định — thiếu gì bỏ đó. site_config ns_in_ten_cong_ty ghi đè tên in
+    trên phiếu (vd tên đầy đủ "Công ty Cổ phần Hoàng Giang" khi tên Company trên site viết tắt). ĐỊA CHỈ là dòng cố
+    định DIA_CHI_CONG_TY (03/12/2026 — không lấy Address của Company nữa: địa chỉ trên site ghi theo tên cũ trước sáp
+    nhập); site_config ns_in_dia_chi ghi đè."""
     from ns.api import common
 
-    ra = {"ten": "", "dia_chi": "", "mst": "", "dien_thoai": "", "logo": ""}
+    ra = {"ten": "", "dia_chi": frappe.conf.get("ns_in_dia_chi") or DIA_CHI_CONG_TY, "mst": "", "dien_thoai": "",
+          "logo": ""}
     try:
         ten = common.company_mac_dinh()
         if ten:
@@ -97,11 +111,6 @@ def cong_ty():
                                     as_dict=True) or {}
             ra.update(ten=c.get("company_name") or ten, mst=c.get("tax_id") or "", dien_thoai=c.get("phone_no") or "",
                       logo=c.get("company_logo") or "")
-            dc = frappe.get_all("Dynamic Link", filters={"link_doctype": "Company", "link_name": ten,
-                                                         "parenttype": "Address"}, pluck="parent", limit_page_length=1)
-            if dc:
-                a = frappe.db.get_value("Address", dc[0], ["address_line1", "address_line2", "city"], as_dict=True) or {}
-                ra["dia_chi"] = ", ".join(x for x in (a.get("address_line1"), a.get("address_line2"), a.get("city")) if x)
     except Exception:
         pass
     if frappe.conf.get("ns_in_ten_cong_ty"):
@@ -115,6 +124,100 @@ def _nhan_vien(employee):
                                    as_dict=True) or {}
     except Exception:
         return {}
+
+
+def _khau_tru_khoan(vm):
+    """Mục KHẤU TRỪ của phiếu khoán — đúng các dòng công nhân thấy trên web (khauTruHtml): bảo hiểm xã hội và các khoản
+    phạt LUÔN có (0 đồng kèm lời giải thích — công nhân biết tháng này không bị trừ chứ không phải phiếu thiếu mục),
+    từng lỗi phạt một dòng con (số lần × mức phạt), phần chênh so với tổng khấu trừ trên phiếu (nếu có)."""
+    bh, tp, khac = flt(vm.get("bao_hiem")), flt(vm.get("tien_phat")), flt(vm.get("khau_tru_khac"))
+    phat = vm.get("phat") or []
+    if bh:
+        chu_bh = ""
+    elif not vm.get("bh_o_phieu_nhat"):
+        chu_bh = "Tháng này không trừ"
+    else:
+        # sx D248: công nhật được thêm vào bảng ghi hộp — bảo hiểm trừ ở phiếu công nhật; ghi số đã trừ nếu đã có phiếu
+        da_tru = flt(vm.get("bh_phieu_nhat"))
+        chu_bh = f"Đã trừ {dong(da_tru)} đ ở phiếu lương công nhật" if da_tru > 0 else "Trừ ở phiếu lương công nhật"
+    ra = [{"ten": "Bảo hiểm xã hội", "tien": dong(bh), "chu": chu_bh},
+          {"ten": "Các khoản phạt", "tien": dong(tp), "chu": "" if phat else "Không có lỗi phạt"}]
+    for x in phat:
+        ra.append({"ten": x.get("ly_do") or "Lỗi phạt", "tien": dong(x.get("tien")), "con": True,
+                   "chu": f"{so(x.get('so_luong'))} × {dong(x.get('gia_tien'))} đ" if flt(x.get("so_luong")) else ""})
+    if khac:
+        ra.append({"ten": "Khấu trừ khác", "tien": dong(khac),
+                   "chu": "Phần chênh giữa tổng khấu trừ trên phiếu và các khoản trên"})
+    return ra
+
+
+def _suat(ten, n):
+    """Chấm ăn của một ngày: 1 suất → "ăn ca"; dòng ghi gộp cả tháng (sx D249) nhiều suất → "ăn ca ×26"."""
+    n = cint(n)
+    return "" if n <= 0 else ten if n == 1 else f"{ten} ×{n}"
+
+
+def _thieu_gia(g):
+    return not g.get("theo_gio") and not flt(g.get("don_gia"))
+
+
+def _ngay_khoan(r):
+    """Một ngày của phiếu khoán như bảng Từng ngày trên web (veNgayKhoan): ngày · thứ · chấm ăn, MỖI SẢN PHẨM MỘT DÒNG
+    (số lượng, đơn giá, thành tiền; làm theo giờ: số giờ × đơn giá / giờ), rồi cộng ngày = thu nhập ngày của phiếu —
+    có hệ số (Chủ nhật / ngày lễ) hay tiền ăn thì ghi phép tính: lương SP × hệ số + tiền ăn."""
+    he_so = flt(r.get("he_so"))
+    phep = []
+    if he_so > 1 or flt(r.get("tien_an")):
+        if flt(r.get("luong_sp")):
+            phep.append(f"lương SP {dong(r['luong_sp'])}" + (f" × {so(he_so)}" if he_so > 1 else ""))
+        if flt(r.get("tien_an")):
+            phep.append(f"tiền ăn {dong(r['tien_an'])}")
+    return {
+        "ngay": _ngay_vn(r.get("ngay")), "thu": r.get("thu") or "", "he_so": he_so > 1,
+        "le": he_so > 1 and r.get("thu") != "Chủ nhật",
+        "an": " · ".join(x for x in (_suat("ăn ca", r.get("an_ca")), _suat("ăn đêm", r.get("an_dem"))) if x),
+        "sp": [{"ten": g.get("ten") or "", "cach_lam": g.get("cach_lam") or "", "chua_gia": _thieu_gia(g),
+                "so_luong": f"{so(g['so_luong'])} giờ" if g.get("theo_gio") else dong(g["so_luong"]),
+                # đơn giá để trơn như bảng trên web (chữ "giờ" đã nằm ở cột số lượng) — cột hẹp, thêm "/giờ" là tràn
+                "don_gia": dong(g["don_gia"]), "thanh_tien": dong(g["thanh_tien"])} for g in r.get("sp") or []],
+        "phep_tinh": " + ".join(phep), "thu_nhap": dong(r.get("thu_nhap")),
+    }
+
+
+def _lich_khoan(vm):
+    """Lịch thu nhập từng ngày của phiếu khoán (Thứ 2 → Chủ nhật) như lịch trên web (lichHtml): mỗi ô một ngày của
+    tháng, ngày có dòng ghi THU NHẬP NGÀY của phiếu (số đủ — giấy rộng, không viết gọn "312,5k" như ô điện thoại). Ngày
+    lệch tháng (kỳ lương vắt tháng) vẫn có ô, nới tối đa 40 ngày. Trả các tuần, mỗi tuần 7 ô (None = ô trống)."""
+    theo = {}
+    for r in vm.get("ngay") or []:
+        try:
+            theo[date.fromisoformat(str(r.get("ngay"))[:10])] = r
+        except ValueError:
+            continue
+    try:
+        tu = date(vm["nam"], vm["thang"], 1)
+        den = date(vm["nam"], vm["thang"], calendar.monthrange(vm["nam"], vm["thang"])[1])
+    except (ValueError, TypeError, calendar.IllegalMonthError):
+        return []
+    if not theo:
+        return []
+    for d in theo:
+        if d < tu and (tu - d).days <= 40:
+            tu = d
+        if d > den and (d - den).days <= 40:
+            den = d
+    o = [None] * tu.weekday()
+    d = tu
+    while d <= den:
+        r = theo.get(d)
+        thieu = bool(r) and any(_thieu_gia(g) for g in r.get("sp") or [])
+        o.append({"so": str(d.day) if d.month == vm["thang"] else f"{d.day}/{d.month}",
+                  "cn": d.weekday() == 6 or (bool(r) and flt(r.get("he_so")) > 1),
+                  "tien": "" if not r else "⚠" if thieu and not flt(r.get("thu_nhap")) else dong(r.get("thu_nhap")),
+                  "canh": thieu})
+        d += timedelta(days=1)
+    o += [None] * (-len(o) % 7)
+    return [o[i:i + 7] for i in range(0, len(o), 7)]
 
 
 def phieu_in(doc):
@@ -134,15 +237,11 @@ def phieu_in(doc):
     thu_nhap = [{"ten": x["ten"], "chu": giai_thich.get(x["ten"], ""), "tien": dong(x["tien"])} for x in vm["cong"]]
     ly_do_phat = "; ".join(f"{p['ly_do']}{' ×' + so(p['so_luong']) if flt(p['so_luong']) > 1 else ''}"
                            for p in vm.get("phat") or [] if p.get("ly_do"))
-    khau_tru = [{"ten": x["ten"], "chu": ly_do_phat if x["ten"] == "Các khoản phạt" else "", "tien": dong(x["tien"])}
-                for x in vm["tru"]]
-    # sx D248: phiếu khoán của công nhật được thêm vào bảng ghi hộp — bảo hiểm trừ ở phiếu công nhật. Bản in ghi rõ
-    # một dòng 0 đồng (kèm số đã trừ nếu phiếu công nhật đã có) để công nhân cầm hai phiếu không tưởng bị sót / bị trừ đôi.
-    if vm.get("bh_o_phieu_nhat"):
-        da_tru = flt(vm.get("bh_phieu_nhat"))
-        khau_tru.insert(0, {"ten": "Bảo hiểm xã hội", "tien": dong(0),
-                            "chu": (f"Đã trừ {dong(da_tru)} đ ở phiếu lương công nhật" if da_tru > 0
-                                    else "Trừ ở phiếu lương công nhật")})
+    # Khoán: đủ dòng như thẻ web (bảo hiểm + phạt luôn có, từng lỗi một dòng). Công nhật: các khoản khác 0, lý do phạt
+    # gộp một dòng (mẫu 01/12/2026 — khổ A5 hai phiếu một trang không đủ chỗ cho dòng 0 đồng).
+    khau_tru = _khau_tru_khoan(vm) if not nhat else [
+        {"ten": x["ten"], "chu": ly_do_phat if x["ten"] == "Các khoản phạt" else "", "tien": dong(x["tien"])}
+        for x in vm["tru"]]
 
     if nhat:
         chi_so = [("Ngày sản xuất", so(vm["ngay_san_xuat"]) if flt(vm["ngay_san_xuat"]) else "—"),
@@ -166,17 +265,14 @@ def phieu_in(doc):
                              and not flt(g["don_gia"])})
         phu_troi = flt(doc.get("luong_san_pham")) - sum(flt(g["thanh_tien"]) for g in vm["san_pham"])
 
-    # Từng ngày (khổ A4): công nhật — công / giờ làm thêm; khoán — ăn ca, lương SP, hệ số, thu nhập ngày
+    # Từng ngày (khổ A4): công nhật — công / giờ làm thêm; khoán — từng sản phẩm của ngày + cộng ngày (như web)
     ngay = []
     for r in vm.get("ngay") or []:
         if nhat:
             ngay.append({"ngay": _ngay_vn(r["ngay"]), "thu": r.get("thu") or "", "cong": so(r["cong"]) if r["cong"] else "",
                          "them": so(r["them_gio"]) if r["them_gio"] else "", "he_so": bool(r.get("he_so"))})
         else:
-            ngay.append({"ngay": _ngay_vn(r["ngay"]), "thu": r.get("thu") or "",
-                         "an": " + ".join(x for x in ("ca" if r["an_ca"] else "", "đêm" if r["an_dem"] else "") if x),
-                         "luong_sp": dong(r["luong_sp"]) if r["luong_sp"] else "",
-                         "he_so": bool(flt(r["he_so"]) > 1), "thu_nhap": dong(r["thu_nhap"]) if r["thu_nhap"] else ""})
+            ngay.append(_ngay_khoan(r))
 
     ck = flt(vm.get("chuyen_khoan")) if nhat else 0.0
     stk = (doc.get("taikhoan") if nhat else None) or nv.get("bank_ac_no") or ""
@@ -193,8 +289,12 @@ def phieu_in(doc):
         "stk": stk, "ngan_hang": ngan_hang, "chu_tk": (doc.get("chutaikhoan") if nhat else None) or "",
         "san_pham": san_pham, "phu_troi": dong(phu_troi) if abs(phu_troi) >= 1 else "",
         "luong_sp": dong(doc.get("luong_san_pham")) if not nhat else "",
+        "tien_an": dong(doc.get("tien_an")) if not nhat and flt(doc.get("tien_an")) else "",
         "cong_san_luong": dong(sum(flt(g["thanh_tien"]) for g in vm["san_pham"])) if not nhat else "",
         "ngay": ngay, "ghi_chu": vm.get("ghi_chu") or "",
+        "lich": _lich_khoan(vm) if not nhat else [], "chua_gia": cint(vm.get("chua_gia")),
+        # Khoán khổ A4: có sản lượng thì in tờ BẢNG KÊ SẢN LƯỢNG kèm theo (bảng tháng + từng ngày từng sản phẩm)
+        "ke": bool(not nhat and (san_pham or ngay)),
     }
 
 

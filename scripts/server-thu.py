@@ -81,6 +81,32 @@ def seed_thong():
                           thu_nhap_ngay=tien)], phat=[])
 
 
+def seed_dai():
+    """Phiếu khoán DÀI (26 ngày, 3–4 sản phẩm / ngày, tên dài) của An tháng 9/2026 — bản in phải sang trang hai mà không
+    mất ngày nào (bảng Từng ngày hai cột, tự ngắt trang)."""
+    sp = [("Bánh đậu xanh Rồng Vàng Hoàng Gia hộp 200g", "Máy", 1200), ("Bánh đậu xanh hộp 310g đặc biệt", "Tay", 1850),
+          ("Bánh khảo nhân đậu xanh 250g", "Máy", 950), ("Kẹo lạc vừng thanh 180g", "Tay", 1400),
+          ("Dán tem + bọc màng co hộp quà loại lớn", "", 300)]
+    thu = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"]
+    ct, dong, tong = [], [], 0
+    for d in range(1, 27):
+        ng, lsp = date(2026, 9, d), 0
+        for i in range(3 + d % 2):
+            ten, cl, gia = sp[(d + i) % len(sp)]
+            sl = 50 + (d * 37 + i * 91) % 250
+            ct.append(dict(ngay=ng, san_pham=f"SP{(d + i) % len(sp)}", ten_san_pham=ten, cach_lam=cl, so_luong=sl,
+                           don_gia=gia, thanh_tien=sl * gia))
+            lsp += sl * gia
+        hs = 1.2 if ng.weekday() == 6 else 1
+        dong.append(dict(ngay=ng, thu=thu[ng.weekday()], an_ca=1, an_dem=0, tien_an=20_000, luong_sp=lsp, he_so=hs,
+                         thu_nhap_ngay=round(lsp * hs) + 20_000))
+        tong += round(lsp * hs)
+    F.them("SX Phieu Luong", "PL-2026-9-HR-EMP-00001", employee="HR-EMP-00001", ten_nhan_vien="Nguyễn Thị An",
+           thang=9, nam=2026, docstatus=1, trang_thai="Đã duyệt", ngay_cong=26, ngay_san_xuat=26, luong_san_pham=tong,
+           tien_an=520_000, chuyen_can=200_000, tong_tien=tong + 720_000, bao_hiem=0, tien_phat=0, tong_khau_tru=0,
+           luong_thuc_nhan=tong + 720_000, chi_tiet=ct, dong=dong, phat=[])
+
+
 def seed():
     """Dữ liệu mẫu: một công nhân khoán (An), một công nhật (Bình), một người chưa có tài khoản (Cường)."""
     F.don_dep()
@@ -233,6 +259,9 @@ class H(BaseHTTPRequestHandler):
                        bangghiloiphat=[])
             else:
                 seed_thong()
+            return self._gui(200, "ok")
+        if p == "/__test/dai":                    # thêm phiếu khoán dài 26 ngày (bản in nhiều trang)
+            seed_dai()
             return self._gui(200, "ok")
         if p == "/__test/conf":                   # đặt site_config giả: /__test/conf?ns_cong_nhan_xem_nhap=0
             for k, v in q.items():                # ?xoa=<khoá> → bỏ khoá đó (về mặc định)
