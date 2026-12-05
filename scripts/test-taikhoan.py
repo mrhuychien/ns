@@ -215,6 +215,140 @@ import re  # noqa: E402
 for m in sorted(set(re.findall(r"ns\.api\.tai_khoan\.(\w+)", src))):
     kiem(f"client gọi method có thật: tai_khoan.{m}", callable(getattr(TK, m, None)))
 
+print("\n-- người ĐÃ CÓ tài khoản phần mềm (báo lỗi 05/12/2026: gán xem lương rồi vẫn 'đăng xuất để đăng nhập tài khoản công nhân') --")
+# Nhân viên văn phòng đăng nhập bằng EMAIL, tài khoản không mang SĐT. Trước bản sửa: tao() tìm theo SĐT không ra → tạo
+# THÊM tài khoản công nhân và gắn cái đó; người ấy đăng nhập như mọi ngày thì /phieuluong báo chưa gắn hồ sơ.
+nap_du_lieu()
+F.them_user("kt@cty.vn", ["HR User"], full_name="Lê Kế Toán")                                  # Desk, không SĐT
+F.them_user("gd@cty.vn", ["System Manager"], full_name="Trần Giám Đốc", mobile_no="+84 966 666 666")
+F.them_user("tt@cty.vn", ["SX Vao Hop"], full_name="Vũ Tổ Trưởng")                             # app sx, không SĐT
+F.them("Employee", "HR-EMP-7", employee_name="Lê Kế Toán", status="Active", department="Văn phòng - HGC",
+       cell_number="0955555555", user_id="kt@cty.vn")
+F.them("Employee", "HR-EMP-8", employee_name="Trần Giám Đốc", status="Active", department="Văn phòng - HGC",
+       cell_number="0966666666")
+F.them("Employee", "HR-EMP-9", employee_name="Vũ Tổ Trưởng", status="Active", department="Công khoán - HGC",
+       cell_number="0977777777", company_email=" TT@cty.vn ")
+F.them("Employee", "HR-EMP-10", employee_name="Người Mới", status="Active", department="Công khoán - HGC",
+       cell_number="0988888888", user_id="Administrator", personal_email="khongco@gmail.com")
+F.dang_nhap("ql@x")
+d = TK.danh_sach()
+kiem("người CHƯA cấp xem lương mà hồ sơ ghi sẵn tài khoản: có gợi ý để gắn, nhưng chưa tính là 'gắn lệch'",
+     {x["employee"]: x for x in d["dong"]}["HR-EMP-7"]["tk_ho_so"]["user"] == "kt@cty.vn" and d["tong_hop"]["gan_lech"] == 0)
+so_user = len(F.DB["User"])
+r = TK.tao("HR-EMP-7")
+kiem("hồ sơ ghi sẵn tài khoản (User ID) mà SĐT không ra tài khoản nào → HỎI gắn tài khoản đó, KHÔNG tạo thêm tài khoản công nhân",
+     r.get("can_xac_nhan") and r["nguon"] == "ho_so" and r["user"] == "kt@cty.vn" and r["ten_tai_khoan"] == "Lê Kế Toán"
+     and r["dang_nhap"] == "kt@cty.vn" and r["desk"] and r["dung_chung"] and len(F.DB["User"]) == so_user
+     and not F.DB["Employee"]["HR-EMP-7"].get("ns_tai_khoan"), str(r))
+r = TK.tao("HR-EMP-7", xac_nhan=1)
+kiem("… xac_nhan=1 mà không nêu tài khoản → vẫn chỉ hỏi (gắn phải nêu ĐÚNG tài khoản vừa xem), không gắn, không tạo",
+     r.get("can_xac_nhan") and not F.DB["Employee"]["HR-EMP-7"].get("ns_tai_khoan") and len(F.DB["User"]) == so_user)
+r = TK.tao("HR-EMP-7", tai_khoan="kt@cty.vn")
+kiem("chọn thẳng tài khoản sẵn có (email) → vẫn qua bước xác nhận tên chủ tài khoản",
+     r.get("can_xac_nhan") and r["nguon"] == "chon" and not F.DB["Employee"]["HR-EMP-7"].get("ns_tai_khoan"), str(r))
+r = TK.tao("HR-EMP-7", tai_khoan="KT@cty.vn", xac_nhan=1)
+u = F.DB["User"]["kt@cty.vn"]
+kiem("… xác nhận → gắn ĐÚNG tài khoản đang dùng; không mật khẩu mới, không thêm role cho người Desk, thẻ ghi email đăng nhập",
+     r["lien_ket"] and r["mat_khau"] is None and r["dang_nhap"] == "kt@cty.vn" and r["dung_chung"]
+     and F.DB["Employee"]["HR-EMP-7"]["ns_tai_khoan"] == "kt@cty.vn" and [x["role"] for x in u["roles"]] == ["HR User"]
+     and len(F.DB["User"]) == so_user and F.DB["Employee"]["HR-EMP-7"]["user_id"] == "kt@cty.vn", str(r))
+F.dang_nhap("kt@cty.vn")
+kiem("… người đó đăng nhập tài khoản quen dùng là xem được phiếu lương của mình",
+     CN.nhan_vien_cua("kt@cty.vn") == "HR-EMP-7" and CN.cac_thang()["employee"] == "HR-EMP-7")
+F.dang_nhap("ql@x")
+r = TK.tao("HR-EMP-8")
+kiem("SĐT ghi trên tài khoản viết kiểu khác ('+84 966 666 666') vẫn tìm ra tài khoản đó (không tạo trùng)",
+     r.get("can_xac_nhan") and r["nguon"] == "sdt" and r["user"] == "gd@cty.vn" and len(F.DB["User"]) == so_user, str(r))
+r = TK.tao("HR-EMP-9")
+kiem("không có User ID nhưng email trên hồ sơ (viết hoa, thừa dấu cách) trùng một tài khoản → cũng hỏi gắn tài khoản đó",
+     r.get("can_xac_nhan") and r["nguon"] == "ho_so" and r["user"] == "tt@cty.vn" and r["thay"] is None, str(r))
+r = TK.tao("HR-EMP-9", tao_moi=1)
+kiem("quản lý vẫn muốn tài khoản riêng theo SĐT (tao_moi=1) → tạo như cũ",
+     r["mat_khau"] and r["user"] == "0977777777@sx.local" and F.DB["Employee"]["HR-EMP-9"]["ns_tai_khoan"] == r["user"])
+# ── đúng tình trạng người dùng báo: đã gắn tài khoản công nhân tạo thêm, người ấy vẫn đăng nhập tài khoản quen dùng ──
+F.dang_nhap("tt@cty.vn")
+kiem("TÁI HIỆN: đăng nhập tài khoản quen dùng (chưa gắn) → không xem được lương",
+     CN.nhan_vien_cua("tt@cty.vn") is None and "PermissionError" in (loi(lambda: CN.cac_thang()) or ""))
+F.dang_nhap("ql@x")
+d = TK.danh_sach()
+ds = {x["employee"]: x for x in d["dong"]}
+kiem("màn Tài khoản đánh dấu người gắn LỆCH: hồ sơ có tài khoản phần mềm khác tài khoản xem lương đang gắn",
+     d["tong_hop"]["gan_lech"] == 1 and ds["HR-EMP-9"]["tk_ho_so"]["user"] == "tt@cty.vn"
+     and ds["HR-EMP-9"]["tk_ho_so"]["ten"] == "Vũ Tổ Trưởng" and ds["HR-EMP-9"]["tk_ho_so"]["dang_nhap"] == "tt@cty.vn"
+     and not ds["HR-EMP-9"]["tk_ho_so"]["rieng"], str(ds["HR-EMP-9"]))
+kiem("… người đã gắn ĐÚNG tài khoản của mình thì không bị đánh dấu; người chưa có gì thì không gợi ý bừa",
+     ds["HR-EMP-7"]["tk_ho_so"] is None and ds["HR-EMP-1"]["tk_ho_so"] is None and ds["HR-EMP-8"]["tk_ho_so"] is None)
+kiem("… ô tài khoản trong hồ sơ cũng nêu gợi ý đó", TK.cua_nv("HR-EMP-9")["tk_ho_so"]["user"] == "tt@cty.vn"
+     and TK.cua_nv("HR-EMP-7")["tk_ho_so"] is None)
+kiem("hồ sơ đã có tài khoản: gắn thêm mà không nói 'thay' → chặn; 'thay' mà không nêu tài khoản → chặn",
+     "đã có tài khoản" in (loi(lambda: TK.tao("HR-EMP-9", tai_khoan="tt@cty.vn", xac_nhan=1)) or "")
+     and "đã có tài khoản" in (loi(lambda: TK.tao("HR-EMP-9", thay=1, xac_nhan=1)) or "")
+     and F.DB["Employee"]["HR-EMP-9"]["ns_tai_khoan"] == "0977777777@sx.local")
+kiem("ĐỔI sang tài khoản của hồ sơ khác → chặn, nêu tên; tài khoản đang gắn KHÔNG bị gỡ mất giữa chừng",
+     "Lê Kế Toán" in (loi(lambda: TK.tao("HR-EMP-9", tai_khoan="kt@cty.vn", thay=1, xac_nhan=1)) or "")
+     and F.DB["Employee"]["HR-EMP-9"]["ns_tai_khoan"] == "0977777777@sx.local"
+     and F.DB["User"]["0977777777@sx.local"]["enabled"] == 1)
+r = TK.tao("HR-EMP-9", tai_khoan="tt@cty.vn", thay=1)
+kiem("ĐỔI tài khoản: bước một chỉ hỏi, nêu tài khoản sắp bị gỡ",
+     r.get("can_xac_nhan") and r["thay"] == "0977777777@sx.local" and r["user"] == "tt@cty.vn"
+     and F.DB["Employee"]["HR-EMP-9"]["ns_tai_khoan"] == "0977777777@sx.local", str(r))
+F.PHIEN["0977777777@sx.local"] = 1
+r = TK.tao("HR-EMP-9", tai_khoan="tt@cty.vn", thay=1, xac_nhan=1)
+u = F.DB["User"]["tt@cty.vn"]
+kiem("… xác nhận → gắn tài khoản quen dùng; tài khoản công nhân tạo nhầm bị gỡ + khoá + đăng xuất (không để mồ côi)",
+     r["lien_ket"] and F.DB["Employee"]["HR-EMP-9"]["ns_tai_khoan"] == "tt@cty.vn"
+     and F.DB["User"]["0977777777@sx.local"]["enabled"] == 0 and F.PHIEN["0977777777@sx.local"] == 0, str(r))
+kiem("… Website User (app sx) được thêm role NS Cong Nhan, giữ role cũ; hết bị đánh dấu lệch",
+     sorted(x["role"] for x in u["roles"]) == ["NS Cong Nhan", "SX Vao Hop"]
+     and TK.danh_sach()["tong_hop"]["gan_lech"] == 0)
+F.dang_nhap("tt@cty.vn")
+kiem("… SỬA XONG: đăng nhập tài khoản quen dùng là xem được lương", CN.cac_thang()["employee"] == "HR-EMP-9")
+F.dang_nhap("0977777777@sx.local")
+kiem("… tài khoản cũ hết xem được", "PermissionError" in (loi(lambda: CN.cac_thang()) or ""))
+F.dang_nhap("ql@x")
+kiem("đổi sang chính tài khoản đang gắn → báo đang gắn đúng rồi",
+     "đang gắn đúng" in (loi(lambda: TK.tao("HR-EMP-9", tai_khoan="tt@cty.vn", thay=1, xac_nhan=1)) or ""))
+kiem("tài khoản gõ sai / không có → báo rõ, không tạo gì",
+     "Không có tài khoản" in (loi(lambda: TK.tao("HR-EMP-4", tai_khoan="ai-do@cty.vn", xac_nhan=1)) or "")
+     and not F.DB["Employee"]["HR-EMP-4"].get("ns_tai_khoan"))
+kiem("chọn tài khoản hệ thống → chặn", "hệ thống" in (loi(lambda: TK.tao("HR-EMP-4", tai_khoan="Administrator", xac_nhan=1)) or ""))
+r = TK.tao("HR-EMP-2", tai_khoan="0911.111.111")
+kiem("ô chọn tài khoản nhận cả số điện thoại / tên đăng nhập", r.get("can_xac_nhan") and r["user"] == "0911111111@sx.local"
+     and r["dang_nhap"] == "0911111111", str(r))
+so_user = len(F.DB["User"])
+r = TK.tao("HR-EMP-10")
+kiem("hồ sơ ghi User ID = Administrator, email không trùng tài khoản nào → KHÔNG gợi ý, tạo tài khoản mới như cũ",
+     r.get("mat_khau") and r["user"] == "0988888888@sx.local" and len(F.DB["User"]) == so_user + 1, str(r))
+F.them("Employee", "HR-EMP-11", employee_name="Trùng Tài Khoản", status="Active", department="Văn phòng - HGC",
+       cell_number="0999999999", user_id="kt@cty.vn")
+kiem("tài khoản ghi trên hồ sơ đang gắn cho HỒ SƠ KHÁC → không gợi ý, không đánh dấu (gắn sẽ bị chặn)",
+     {x["employee"]: x for x in TK.danh_sach()["dong"]}["HR-EMP-11"]["tk_ho_so"] is None
+     and TK.cua_nv("HR-EMP-11")["tk_ho_so"] is None and TK.tao("HR-EMP-11").get("mat_khau"))
+F.DB["Employee"]["HR-EMP-5"].update(user_id="gd@cty.vn", ns_tai_khoan="vp@cty.vn")
+kiem("người đã nghỉ: không tính vào 'gắn lệch' (việc cần làm với họ là gỡ)",
+     {x["employee"]: x for x in TK.danh_sach()["dong"]}["HR-EMP-5"]["tk_ho_so"] is None
+     and TK.danh_sach()["tong_hop"]["gan_lech"] == 0)
+k = TK.tim_tk("kế toán")
+kiem("tìm tài khoản sẵn có theo tên: ra đúng người, kèm đang gắn hồ sơ nào",
+     [x["user"] for x in k] == ["kt@cty.vn"] and k[0]["gan_cho"] == {"employee": "HR-EMP-7", "ten": "Lê Kế Toán"}
+     and k[0]["desk"] and k[0]["dang_nhap"] == "kt@cty.vn", str(k))
+kiem("… theo email / số điện thoại; tài khoản chưa gắn thì gan_cho trống",
+     [x["user"] for x in TK.tim_tk("gd@cty")] == ["gd@cty.vn"] and TK.tim_tk("966 666")[0]["gan_cho"] is None)
+kiem("… không bao giờ trả tài khoản hệ thống; gõ dưới 2 ký tự không tìm",
+     TK.tim_tk("Administrator") == [] and TK.tim_tk("0900000009") == [] and TK.tim_tk("k") == [] and TK.tim_tk(None) == [])
+F.dang_nhap("hr@x")
+kiem("tìm tài khoản / gắn tài khoản sẵn có: CHỈ quản lý (HR User bị chặn)",
+     "PermissionError" in (loi(lambda: TK.tim_tk("kế toán")) or "")
+     and "PermissionError" in (loi(lambda: TK.tao("HR-EMP-4", tai_khoan="gd@cty.vn", xac_nhan=1)) or ""))
+F.dang_nhap("ql@x")
+F.META_FIELDS["Employee"] = {"employee_name", "department", "status", "cell_number", "ns_tai_khoan"}
+F.COT["Employee"] = set(F.META_FIELDS["Employee"])
+d = TK.danh_sach()
+kiem("site mà Employee không có ô User ID / email → không nổ Unknown column, chỉ là không có gợi ý",
+     TK._cot_ho_so() == [] and all(x["tk_ho_so"] is None for x in d["dong"]) and d["tong_hop"]["gan_lech"] == 0)
+del F.META_FIELDS["Employee"]
+del F.COT["Employee"]
+
 print("\n-- máy chủ chưa restart sau git pull: cong_nhan CŨ còn trong bộ nhớ, tai_khoan MỚI (sự cố 15/11/2026) --")
 # Tiến trình web đã nạp ns.api.cong_nhan bản cũ (chưa có xem_nhap / dia_chi_the) từ trước khi git pull; request đầu
 # tiên tới màn Tài khoản sau pull nạp tai_khoan bản mới. Trước bản sửa: "cannot import name 'xem_nhap'" → cấp lại mật

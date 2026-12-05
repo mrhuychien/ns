@@ -350,6 +350,14 @@ button.ns-pl-lich-o.ns-pl-lich-canh { background: #fffbeb; border-color: #fcd34d
 .ns-tk-name { font-weight: 700; } .ns-tk-meta { font-size: .75rem; color: var(--ns-text-2); }
 .ns-tk-acc { flex: 1 1 160px; font-size: .8rem; }
 .ns-tk-row .ns-actions { margin-left: auto; }
+/* Gợi ý: hồ sơ ghi sẵn tài khoản phần mềm khác tài khoản xem lương đang gắn (tkHoSoHtml) — nằm trọn một dòng dưới */
+.ns-tk-goiy { flex: 1 1 100%; order: 9; font-size: .78rem; background: var(--ns-surface-2); border-radius: var(--ns-radius-md); padding: .45rem .6rem; display: flex; gap: .5rem; align-items: center; flex-wrap: wrap; }
+.ns-tk-goiy.ns-tk-lech { background: #fffbeb; border: 1px solid #fde68a; color: #92400e; }
+.ns-tk-goiy > span { flex: 1 1 200px; min-width: 0; }
+.ns-tk-goiy .ns-btn { margin-left: auto; }
+.ns-tk-san { align-items: center; gap: .6rem; flex-wrap: wrap; }
+.ns-tk-kq { display: flex; flex-direction: column; gap: .35rem; margin-top: .4rem; max-height: 240px; overflow: auto; }
+.ns-tk-kq-dong { display: flex; align-items: center; gap: .6rem; border: 1px solid var(--ns-border); border-radius: var(--ns-radius-md); padding: .45rem .6rem; }
 .ns-tk-mk { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 1.25rem; font-weight: 800; letter-spacing: 1px; }
 /* Link đăng nhập một chạm: QR (quét là vào) + link + Sao chép / Gửi qua Zalo */
 .ns-tk-link { display: flex; gap: .9rem; align-items: center; flex-wrap: wrap; background: var(--ns-surface-2); border-radius: var(--ns-radius-md); padding: .8rem; margin: .6rem 0 .4rem; }

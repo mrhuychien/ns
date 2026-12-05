@@ -5,10 +5,11 @@ import { skeleton, emptyState } from '../lib/dom.js';
 import { escapeHtml as esc, formatNumber } from '../lib/format.js';
 import { replaceQuery } from '../lib/router.js';
 import { paged } from '../components/table.js';
-import { tkHtml, tkNutHtml, ganNutTaiKhoan, taoHangLoat, coQuyenSua } from '../components/tai_khoan.js';
+import { tkHtml, tkHoSoHtml, tkNutHtml, ganNutTaiKhoan, taoHangLoat, coQuyenSua } from '../components/tai_khoan.js';
 
 const CTX = window.NS_CONTEXT || {};
-const LOC = [['', 'Tất cả'], ['chua', 'Chưa có tài khoản'], ['co', 'Đã có'], ['khoa', 'Đã khoá'], ['nghi', 'Đã nghỉ còn tài khoản']];
+const LOC = [['', 'Tất cả'], ['chua', 'Chưa có tài khoản'], ['co', 'Đã có'], ['khoa', 'Đã khoá'], ['nghi', 'Đã nghỉ còn tài khoản'],
+    ['lech', 'Gắn lệch tài khoản']];
 const TT = { Active: 'Đang làm', Inactive: 'Tạm nghỉ', Suspended: 'Tạm đình chỉ', Left: 'Đã nghỉ' };
 const bpLabel = (d) => (d === '__none__' ? 'Chưa có bộ phận' : d || 'Mọi bộ phận');
 const khongDau = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
@@ -49,7 +50,8 @@ export async function render({ container, query = {}, setHeader }) {
             if (st.loc === 'co' && !r.tai_khoan) return false;
             if (st.loc === 'khoa' && !(r.tai_khoan && !r.tai_khoan.bat)) return false;
             if (st.loc === 'nghi' && !(r.status !== 'Active' && r.tai_khoan)) return false;
-            if (q && !khongDau(`${r.employee_name} ${r.employee} ${r.cell_number || ''} ${(r.tai_khoan || {}).sdt || ''}`).includes(q)) return false;
+            if (st.loc === 'lech' && !(r.tai_khoan && r.tk_ho_so)) return false;
+            if (q && !khongDau(`${r.employee_name} ${r.employee} ${r.cell_number || ''} ${(r.tai_khoan || {}).sdt || ''} ${(r.tk_ho_so || {}).dang_nhap || ''}`).includes(q)) return false;
             return true;
         });
     }
@@ -59,9 +61,13 @@ export async function render({ container, query = {}, setHeader }) {
         container.querySelector('#tk-bao').innerHTML = `
             ${d.co_field ? '' : '<div class="ns-risk-bar"><span><strong>Chưa migrate:</strong> Employee chưa có field ns_tai_khoan — chạy <code>bench --site … migrate</code>.</span></div>'}
             ${d.dang_nhap_sdt ? '' : '<div class="ns-risk-bar"><span><strong>Site chưa cho đăng nhập bằng số điện thoại.</strong> System Settings → bật <b>Allow Login using Mobile Number</b> (hoặc <b>… User Name</b>) — chưa bật thì công nhân không đăng nhập được.</span></div>'}
+            ${t.gan_lech ? `<div class="ns-risk-bar ns-warn-bar" id="tk-bao-lech"><span><strong>${t.gan_lech} người được cấp xem lương bằng tài khoản KHÁC tài khoản phần mềm họ đang dùng</strong> — họ đăng nhập như mọi ngày sẽ bị báo “chưa gắn hồ sơ”. Bấm <b>Chuyển sang tài khoản này</b> ở từng dòng.</span>
+                <button class="ns-btn ns-btn-sm" id="tk-xem-lech">Xem ${t.gan_lech} người</button></div>` : ''}
             <div class="ns-risk-bar ns-info-bar"><span>Công nhân mở <b>${esc(d.url)}</b>, đăng nhập bằng số điện thoại + mật khẩu, chỉ thấy phiếu lương của chính mình${d.cong_nhan_xem_nhap === true ? ' — cả phiếu <b>tạm tính</b> (chưa duyệt, ghi rõ “Tạm tính”)'
         : d.cong_nhan_xem_nhap === false ? ' — chỉ phiếu <b>đã duyệt</b>' : ''}.${d.cong_nhan_khoan_tu
         ? ` Phiếu công khoán: từ tháng <b>${esc(d.cong_nhan_khoan_tu)}</b> (tháng trước đó là chạy thử, công nhân không thấy).` : ''}</span></div>`;
+        const xemLech = container.querySelector('#tk-xem-lech');
+        if (xemLech) xemLech.onclick = () => { const b = container.querySelector('[data-loc="lech"]'); if (b) b.click(); };
         container.querySelector('#tk-kpi').innerHTML = `<div class="ns-kpi-grid ns-mb-3">
             <div class="ns-kpi-card"><div class="ns-kpi-label">Đang làm</div><div class="ns-kpi-value">${t.so_nv}</div></div>
             <div class="ns-kpi-card"><div class="ns-kpi-label">Có tài khoản</div><div class="ns-kpi-value success">${t.co_tk}</div><div class="ns-kpi-sub">${t.so_nv ? formatNumber((t.co_tk / t.so_nv) * 100) : 0}%</div></div>
@@ -82,6 +88,7 @@ export async function render({ container, query = {}, setHeader }) {
                     <div class="ns-tk-meta">${esc(r.employee)} · ${esc(r.department || 'Chưa có bộ phận')}${r.status !== 'Active' ? ` · <span class="ns-badge ns-badge-danger">${esc(TT[r.status] || r.status)}</span>` : ''}
                     · SĐT hồ sơ: ${r.cell_number ? esc(r.cell_number) : '<span class="ns-badge ns-badge-warning">chưa có</span>'}</div></div>
                 <div class="ns-tk-acc">${tkHtml(r.tai_khoan)}</div>
+                ${tkHoSoHtml(r)}
                 <div class="ns-actions">${d.co_field ? tkNutHtml(r) : ''}
                     ${r.tai_khoan ? `<a class="ns-btn ns-btn-sm ns-btn-ghost" href="/phieuluong?nv=${encodeURIComponent(r.employee)}" target="_blank" title="Xem đúng màn công nhân đang thấy">👁 Xem như công nhân</a>` : ''}</div>
             </div>`).join('')}</div>`;

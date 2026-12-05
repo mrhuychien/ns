@@ -100,7 +100,9 @@ export const ns = {
     taiKhoan: {
         danhSach: () => call('ns.api.tai_khoan.danh_sach'),
         cuaNv: (employee) => call('ns.api.tai_khoan.cua_nv', { employee }),
-        tao: (employee, sdt, xac_nhan = 0) => call('ns.api.tai_khoan.tao', { employee, sdt, xac_nhan }),
+        // them: { tai_khoan } gắn một tài khoản SẴN CÓ · { tao_moi: 1 } vẫn tạo tài khoản riêng · { thay: 1 } đổi tài khoản đang gắn
+        tao: (employee, sdt, xac_nhan = 0, them = {}) => call('ns.api.tai_khoan.tao', { employee, sdt, xac_nhan, ...them }),
+        timTk: (q) => call('ns.api.tai_khoan.tim_tk', { q }),
         capLai: (employee) => call('ns.api.tai_khoan.cap_lai', { employee }),
         khoa: (employee, khoa) => call('ns.api.tai_khoan.khoa', { employee, khoa }),
         go: (employee) => call('ns.api.tai_khoan.go', { employee }),

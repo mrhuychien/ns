@@ -409,7 +409,7 @@ try {
         await p.waitForTimeout(300);
         const txt = gon(await p.textContent('#cn-chua-gan'));
         kiem('thẻ cũ + máy đăng nhập phòng nhân sự → nói rõ đang đăng nhập tài khoản nào, có nút đăng xuất để đăng nhập công nhân',
-            txt.includes('Máy đang đăng nhập bằng tài khoản phòng nhân sự') && txt.includes('Chị Quản Lý')
+            txt.includes('Tài khoản này chưa được gắn để xem lương') && txt.includes('Chị Quản Lý')
             && !!(await p.$('#cn-chua-gan [data-cn-dang-xuat]')), txt);
         await chup(p, 'hr-the-cu');
         await Promise.all([p.waitForURL(/\/login\?redirect-to=%2Fphieuluong$/), p.click('#cn-chua-gan [data-cn-dang-xuat]')]);
@@ -429,7 +429,7 @@ try {
             && dong.find((x) => x.includes('Lê Văn Cường')).includes('Chưa có tài khoản'), JSON.stringify(dong));
         kiem('thanh báo màn Tài khoản: phiếu công khoán từ tháng 11/2026 (trước đó chạy thử)',
             gon(await p.textContent('#tk-bao')).includes('Phiếu công khoán: từ tháng 11/2026 (tháng trước đó là chạy thử, công nhân không thấy).'));
-        kiem('An (dùng chung): không có nút cấp lại / khoá, chỉ Gỡ', await p.$$eval('[data-emp="HR-EMP-00001"] button', (b) => b.map((x) => x.textContent.trim()).join('|')) === 'Gỡ');
+        kiem('An (dùng chung): không có nút cấp lại / khoá / link — chỉ ⇄ Đổi tài khoản và Gỡ', await p.$$eval('[data-emp="HR-EMP-00001"] button', (b) => b.map((x) => x.textContent.trim()).join('|')) === '⇄ Đổi tài khoản|Gỡ');
         await p.click('#tk-chon-het');
         await p.click('#tk-tao-chon');
         await p.click('.ns-modal-content [data-ok]');
@@ -889,6 +889,159 @@ try {
         await p.goto(`${GOCURL}/inphieuluong?loai=nhat&names=PLC-0010,PLC-0011&kho=a5`, { waitUntil: 'domcontentloaded' });
         kiem('khổ A5: hai phiếu công nhật vẫn nằm trên MỘT tờ A4', (await soTrang(p)) === 1, String(await soTrang(p)));
         await ctx.close();
+    }
+
+    console.log('\n-- người ĐÃ CÓ tài khoản phần mềm: gán xem lương phải gắn ĐÚNG tài khoản đó (báo lỗi 05/12/2026) --');
+    await seed();
+    await fetch(`${GOCURL}/__test/vp`);
+    const dbTk = async (dt, name) => (await fetch(`${GOCURL}/__test/db?dt=${encodeURIComponent(dt)}&name=${encodeURIComponent(name)}`)).json();
+    {
+        // TÁI HIỆN: Thủ Quỹ đã được "gán xem lương" (một tài khoản công nhân tạo thêm theo SĐT) nhưng vẫn đăng nhập tài khoản quen dùng
+        const tq = await moTrang('tq@cty.vn');
+        await tq.p.goto(`${GOCURL}/phieuluong`, { waitUntil: 'domcontentloaded' });
+        await tq.p.waitForSelector('#cn-chua-gan');
+        const txt = gon(await tq.p.textContent('#cn-chua-gan'));
+        kiem('TÁI HIỆN: đã gán xem lương mà đăng nhập tài khoản quen dùng vẫn bị mời "đăng xuất để đăng nhập tài khoản công nhân" — màn báo nay chỉ rõ cách gỡ: nhờ quản lý GẮN TÀI KHOẢN ĐÃ CÓ',
+            txt.includes('Đăng xuất để đăng nhập tài khoản công nhân') && txt.includes('Tài khoản này chưa được gắn để xem lương')
+            && txt.includes('Vũ Thủ Quỹ') && txt.includes('tq@cty.vn') && txt.includes('gắn tài khoản đã có') && txt.includes('Đổi tài khoản'), txt);
+        await tq.ctx.close();
+
+        const { ctx, p } = await moTrang('ql@x', { w: 390, h: 800 });
+        await p.goto(`${GOCURL}/ns#/tai-khoan`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('.ns-tk-row');
+        kiem('màn Tài khoản báo vàng: 1 người được cấp xem lương bằng tài khoản KHÁC tài khoản đang dùng',
+            gon(await p.textContent('#tk-bao-lech')).includes('1 người được cấp xem lương bằng tài khoản KHÁC'));
+        const lech = gon(await p.textContent('[data-emp="HR-EMP-00022"] .ns-tk-lech'));
+        kiem('… dòng Thủ Quỹ nêu tài khoản đang dùng (tên + email) và nút Chuyển sang tài khoản này',
+            lech.includes('Vũ Thủ Quỹ') && lech.includes('tq@cty.vn') && lech.includes('không xem được lương')
+            && gon(await p.textContent('[data-tk-gan="HR-EMP-00022"]')) === 'Chuyển sang tài khoản này', lech);
+        kiem('… dòng Kế Toán (chưa cấp, hồ sơ ghi sẵn tài khoản) gợi ý gắn tài khoản đó; người không có gì thì không gợi ý',
+            gon(await p.textContent('[data-emp="HR-EMP-00021"] .ns-tk-goiy')).includes('Đã có tài khoản phần mềm: Lê Kế Toán (kt@cty.vn)')
+            && !(await p.$('[data-emp="HR-EMP-00021"] .ns-tk-lech')) && !(await p.$('[data-emp="HR-EMP-00003"] .ns-tk-goiy'))
+            && !(await p.$('[data-emp="HR-EMP-00001"] .ns-tk-goiy')));
+        await p.click('#tk-xem-lech');
+        await p.waitForFunction(() => document.querySelectorAll('.ns-tk-row').length === 1);
+        kiem('… nút "Xem 1 người" lọc đúng người gắn lệch', !!(await p.$('.ns-tk-row[data-emp="HR-EMP-00022"]'))
+            && (await p.$eval('[data-loc="lech"]', (b) => b.classList.contains('ns-active'))));
+        kiem('… gợi ý nằm gọn trong dòng, không kéo ngang ở 390px', (await tranNgang(p)) <= 0);
+        await chup(p, 'hr-tai-khoan-lech');
+
+        // SỬA cho người đang kẹt: một nút, có hỏi lại tên chủ tài khoản
+        await p.click('[data-tk-gan="HR-EMP-00022"]');
+        await p.waitForSelector('#tk-hoi-gan');
+        const hoi = gon(await p.textContent('#tk-hoi-gan'));
+        kiem('Chuyển sang tài khoản này: hỏi lại, nêu tên chủ tài khoản + tài khoản sắp bị gỡ và khoá',
+            hoi.includes('"Vũ Thủ Quỹ" (đăng nhập: tq@cty.vn)') && hoi.includes('Tài khoản đang gắn (0977777777) sẽ bị gỡ khỏi hồ sơ này và bị khoá')
+            && hoi.includes('chỉ đồng ý khi đúng là cùng một người') && !(await p.$('.ns-modal-content [data-moi]')), hoi);
+        kiem('… chưa đồng ý thì chưa đổi gì', (await dbTk('Employee', 'HR-EMP-00022')).ns_tai_khoan === '0977777777@ns.local');
+        await p.click('.ns-modal-content [data-ok]');
+        await p.waitForSelector('.ns-modal-title:has-text("Đã gắn tài khoản")');
+        kiem('… đồng ý → gắn tài khoản quen dùng; kết quả ghi đăng nhập bằng email + mật khẩu đang dùng (không mật khẩu mới)',
+            (await dbTk('Employee', 'HR-EMP-00022')).ns_tai_khoan === 'tq@cty.vn' && (await dbTk('User', '0977777777@ns.local')).enabled === 0
+            && gon(await p.textContent('.ns-modal-content .ns-tk-meta')).includes('đăng nhập: tq@cty.vn')
+            && gon(await p.textContent('#tk-kq-san')).includes('tài khoản + mật khẩu đang dùng') && !(await p.$('.ns-tk-mk')));
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.waitForFunction(() => !document.querySelector('#tk-bao-lech'));
+        kiem('… danh sách tải lại: hết báo vàng', !(await p.$('.ns-tk-lech')));
+        const tq2 = await moTrang('tq@cty.vn');
+        await tq2.p.goto(`${GOCURL}/phieuluong`, { waitUntil: 'domcontentloaded' });
+        await tq2.p.waitForSelector('#cn-view');
+        await tq2.p.waitForFunction(() => !document.querySelector('#cn-view .ns-skeleton'));
+        const goiTq = (await goi()).filter((g) => g.user === 'tq@cty.vn' && g.method === 'ns.api.cong_nhan.cac_thang');
+        kiem('SỬA XONG: Thủ Quỹ đăng nhập tài khoản quen dùng → vào thẳng trang phiếu lương của mình, hết màn "đăng xuất"',
+            !(await tq2.p.$('#cn-chua-gan')) && goiTq.length >= 1 && goiTq.every((g) => !g.args.employee)
+            && (await tq2.p.evaluate(() => window.NS_CONTEXT.employee)) === 'HR-EMP-00022'
+            && gon(await tq2.p.textContent('.ns-cn-main')).includes('Chưa có phiếu lương nào'),
+            gon(await tq2.p.textContent('.ns-cn-main')).slice(0, 200));
+        await tq2.ctx.close();
+
+        // Cấp MỚI cho người hồ sơ ghi sẵn tài khoản: bấm Tạo như mọi khi cũng không tạo trùng
+        await p.click('[data-loc=""]');
+        await p.waitForSelector('[data-tk-tao="HR-EMP-00021"]');
+        await p.click('[data-tk-tao="HR-EMP-00021"]');
+        await p.waitForSelector('#tk-sdt');
+        kiem('hộp thoại Tạo tài khoản: nêu ngay người này đã có tài khoản phần mềm + nút Gắn tài khoản này; có ô tìm tài khoản sẵn có',
+            gon(await p.textContent('.ns-tk-san')).includes('đã có tài khoản phần mềm: Lê Kế Toán (kt@cty.vn)')
+            && !!(await p.$('.ns-tk-san [data-tk-chon="kt@cty.vn"]')) && !!(await p.$('#tk-tim')));
+        await p.click('#tk-ok');                                    // quen tay: cứ bấm Tạo theo số điện thoại
+        await p.waitForSelector('#tk-hoi-gan');
+        kiem('quen tay bấm Tạo theo SĐT → KHÔNG tạo thêm tài khoản: hỏi gắn tài khoản sẵn có, còn lối "vẫn tạo mới"',
+            gon(await p.textContent('.ns-modal-title')) === 'Người này đã có tài khoản phần mềm'
+            && gon(await p.textContent('#tk-hoi-gan')).includes('"Lê Kế Toán" (đăng nhập: kt@cty.vn)')
+            && !!(await p.$('.ns-modal-content [data-moi]')) && (await dbTk('User', '0955555555@ns.local')) === null
+            && !(await dbTk('Employee', 'HR-EMP-00021')).ns_tai_khoan);
+        await p.click('.ns-modal-content [data-ok]');
+        await p.waitForSelector('.ns-modal-title:has-text("Đã gắn tài khoản")');
+        kiem('… đồng ý → gắn kt@cty.vn, không sinh tài khoản 0955555555',
+            (await dbTk('Employee', 'HR-EMP-00021')).ns_tai_khoan === 'kt@cty.vn' && (await dbTk('User', '0955555555@ns.local')) === null);
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.waitForSelector('[data-emp="HR-EMP-00021"] .ns-badge-success');
+        kiem('… dòng Kế Toán: Đang dùng · kt@cty.vn · dùng chung; có nút ⇄ Đổi tài khoản, hết gợi ý',
+            gon(await p.textContent('[data-emp="HR-EMP-00021"] .ns-tk-acc')).includes('kt@cty.vn')
+            && gon(await p.textContent('[data-emp="HR-EMP-00021"] .ns-tk-acc')).includes('dùng chung')
+            && !!(await p.$('[data-tk-doi="HR-EMP-00021"]')) && !(await p.$('[data-emp="HR-EMP-00021"] .ns-tk-goiy')));
+
+        // Hồ sơ không ghi gì: tìm tài khoản theo tên rồi gắn
+        await p.click('[data-tk-tao="HR-EMP-00023"]');
+        await p.waitForSelector('#tk-tim');
+        kiem('hồ sơ không ghi tài khoản nào → không có ô gợi ý', !(await p.$('.ns-tk-san')));
+        await p.fill('#tk-tim', 'kế toán');
+        await p.waitForSelector('.ns-tk-kq-dong');
+        kiem('tìm tài khoản sẵn có: tài khoản đang gắn hồ sơ khác hiện rõ của ai và KHÔNG có nút Gắn',
+            gon(await p.textContent('.ns-tk-kq-dong')).includes('đang gắn hồ sơ Lê Kế Toán') && !(await p.$('.ns-tk-kq [data-tk-chon]')));
+        await p.fill('#tk-tim', 'văn thư');
+        await p.waitForSelector('.ns-tk-kq [data-tk-chon="vt@cty.vn"]');
+        kiem('… gõ tên ra đúng tài khoản (tên, email đăng nhập, nhãn Desk)',
+            (await p.$$('.ns-tk-kq-dong')).length === 1 && gon(await p.textContent('.ns-tk-kq-dong')).includes('Đỗ Thị Văn Thư')
+            && gon(await p.textContent('.ns-tk-kq-dong')).includes('đăng nhập: vt@cty.vn') && gon(await p.textContent('.ns-tk-kq-dong')).includes('Desk'));
+        kiem('… danh sách kết quả không kéo ngang hộp thoại ở 390px', (await tranNgang(p)) <= 0
+            && await p.$eval('.ns-modal-content', (m) => m.scrollWidth <= m.clientWidth + 1));
+        await chup(p, 'hr-tai-khoan-tim');
+        await p.click('.ns-tk-kq [data-tk-chon="vt@cty.vn"]');
+        await p.waitForSelector('#tk-hoi-gan');
+        kiem('chọn tài khoản → vẫn hỏi lại tên chủ tài khoản, chưa gắn', gon(await p.textContent('.ns-modal-title')) === 'Gắn tài khoản sẵn có'
+            && gon(await p.textContent('#tk-hoi-gan')).includes('"Đỗ Thị Văn Thư" (đăng nhập: vt@cty.vn)')
+            && !(await dbTk('Employee', 'HR-EMP-00023')).ns_tai_khoan);
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.waitForFunction(() => !document.querySelector('.ns-modal-content'));
+        kiem('… bấm Huỷ → không gắn', !(await dbTk('Employee', 'HR-EMP-00023')).ns_tai_khoan);
+        await p.click('[data-tk-tao="HR-EMP-00023"]');
+        await p.fill('#tk-tim', 'vt@cty');
+        await p.click('.ns-tk-kq [data-tk-chon="vt@cty.vn"]');
+        await p.click('.ns-modal-content [data-ok]');
+        await p.waitForSelector('.ns-modal-title:has-text("Đã gắn tài khoản")');
+        kiem('… đồng ý → gắn vt@cty.vn', (await dbTk('Employee', 'HR-EMP-00023')).ns_tai_khoan === 'vt@cty.vn');
+        await p.click('.ns-modal-foot [data-ns-close]');
+
+        // ⇄ Đổi tài khoản: hồ sơ đã có tài khoản → chỉ chọn tài khoản sẵn có (không có ô tạo theo SĐT)
+        await p.waitForSelector('[data-tk-doi="HR-EMP-00004"], [data-tk-doi="HR-EMP-00001"]');
+        await p.click('[data-tk-doi="HR-EMP-00001"]');
+        await p.waitForSelector('#tk-tim');
+        kiem('⇄ Đổi tài khoản: hộp thoại chỉ để chọn tài khoản sẵn có, nêu tài khoản đang gắn',
+            gon(await p.textContent('.ns-modal-title')) === 'Đổi sang tài khoản sẵn có' && !(await p.$('#tk-sdt')) && !(await p.$('#tk-ok'))
+            && gon(await p.textContent('.ns-modal-body')).includes('đang gắn: 0912345678'));
+        await p.fill('#tk-tim', 'thị an');
+        await p.waitForSelector('.ns-tk-kq-dong');
+        kiem('… tài khoản đang gắn chính hồ sơ này không có nút Gắn', gon(await p.textContent('.ns-tk-kq-dong')).includes('đang gắn hồ sơ này')
+            && !(await p.$('.ns-tk-kq [data-tk-chon]')));
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await ctx.close();
+    }
+    {
+        await seed();
+        await fetch(`${GOCURL}/__test/vp`);
+        const { ctx, p } = await moTrang('hr@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/ns#/tai-khoan`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('.ns-tk-lech');
+        kiem('HR User (không phải quản lý): thấy cảnh báo gắn lệch nhưng KHÔNG có nút gắn / đổi',
+            !(await p.$('[data-tk-gan],[data-tk-doi],[data-tk-tao]')) && !!(await p.$('#tk-bao-lech')));
+        await ctx.close();
+        const ql = await moTrang('ql@x', { w: 1280, h: 900 });
+        await ql.p.goto(`${GOCURL}/ns#/nv/HR-EMP-00022?tab=luong`, { waitUntil: 'domcontentloaded' });
+        await ql.p.waitForSelector('#cl-tk .ns-tk-lech');
+        kiem('hồ sơ → Công & lương: ô tài khoản cũng cảnh báo gắn lệch + nút Chuyển sang tài khoản này',
+            gon(await ql.p.textContent('#cl-tk .ns-tk-lech')).includes('tq@cty.vn') && !!(await ql.p.$('#cl-tk [data-tk-gan="HR-EMP-00022"]')));
+        await ql.ctx.close();
     }
     await seed();
 } catch (e) {

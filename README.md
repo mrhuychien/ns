@@ -71,7 +71,8 @@ ns/
     canh_bao.py            §6 cảnh báo (dùng chung danh sách / hồ sơ / việc)
     phieu_luong.py         view model phiếu lương (port thẻ sx D110 + D234) cho SalaryDay + SX Phieu Luong · xem (HR)
     cong_nhan.py           công nhân tự xem: cac_thang · phieu — nhân viên suy từ phiên đăng nhập (ns_tai_khoan)
-    tai_khoan.py           tài khoản xem lương: danh_sach · cua_nv · tao · cap_lai · khoa · go · link · doi_link
+    tai_khoan.py           tài khoản xem lương: danh_sach · cua_nv · tim_tk · tao (tạo / gắn tài khoản sẵn có / đổi) ·
+                           cap_lai · khoa · go · link · doi_link
     dang_nhap.py           link / QR đăng nhập một chạm: cap · xoa (gọi từ tai_khoan) · vao (allow_guest, chỉ POST)
     nhan_vien.py           danh_sach · chi_tiet · luu · tao
     su_kien.py · lich_su.py · cong_luong.py · luong.py · viec.py · bo_sung.py
@@ -257,6 +258,49 @@ Sau này: nút **🔗 Link đăng nhập** ở mỗi dòng (và ô tài khoản 
 dùng mấy lần, **🔄 Đổi link** khi gửi nhầm người. Mất thẻ / quên → **Cấp lại mật khẩu** (mật khẩu mới + link / QR mới +
 đăng xuất mọi máy). Công nhân không quét được thì vẫn đăng nhập SĐT + mật khẩu ở `/phieuluong`; 👤 → Đổi mật khẩu
 (`/update-password`).
+
+### Người ĐÃ CÓ tài khoản phần mềm: gắn đúng tài khoản đó (05/12/2026)
+
+Báo lỗi: *"những người đã có tài khoản sẵn trên phần mềm khi gán xem lương vào vẫn không xem được, báo là đăng xuất để
+đăng nhập tài khoản công nhân"*.
+
+- **Nguyên nhân.** `tai_khoan.tao` chỉ tìm tài khoản sẵn có theo **số điện thoại** (username / mobile_no / email giả).
+  Nhân viên văn phòng, quản lý đăng nhập bằng **email** — tài khoản không mang SĐT (hoặc ghi kiểu `+84 …`) — nên tìm
+  không ra, màn Tài khoản lặng lẽ tạo THÊM một tài khoản công nhân theo SĐT và gắn cái đó. Người ấy vẫn đăng nhập tài
+  khoản quen dùng → `/phieuluong` thấy tài khoản có vai nhân sự mà không gắn hồ sơ nào → màn *"Đăng xuất để đăng nhập tài
+  khoản công nhân"*. Quyền xem lương đã cấp đúng người nhưng **sai tài khoản**.
+- **Sửa (chỗ gán):**
+  - tìm theo SĐT cả khi số trên tài khoản viết kiểu khác (`+84 912 345 678`, `0912.345.678`);
+  - SĐT không ra thì xem **hồ sơ có ghi sẵn tài khoản không**: `Employee.user_id` (ô *User ID* của ERPNext), rồi tài
+    khoản có email = email trên hồ sơ. Có → **hỏi** *"Người này đã có tài khoản phần mềm … — gắn tài khoản đó?"* (còn
+    nút *Vẫn tạo tài khoản mới theo SĐT*); **không tự gắn, không tự tạo thêm**;
+  - hộp thoại **＋ Tạo tài khoản** có thêm ô **tìm tài khoản sẵn có** (gõ tên / email / SĐT → **Gắn**) cho hồ sơ không
+    ghi gì; tài khoản đang gắn hồ sơ khác hiện rõ của ai, không có nút Gắn;
+  - mọi lối gắn tài khoản sẵn có đều qua bước xác nhận tên chủ tài khoản, và lần gọi gắn nêu ĐÚNG tài khoản vừa hiện
+    (`tao(tai_khoan=…, xac_nhan=1)`).
+- **Gỡ cho người đang kẹt** (đã lỡ gắn tài khoản công nhân tạo thêm):
+  - màn Tài khoản có **thanh vàng** *"N người được cấp xem lương bằng tài khoản KHÁC tài khoản phần mềm họ đang dùng"* +
+    lọc **Gắn lệch tài khoản**; mỗi dòng nêu tài khoản đang dùng và nút **Chuyển sang tài khoản này** (một lần bấm + xác
+    nhận: gỡ tài khoản cũ — tài khoản riêng thì khoá, như nút Gỡ — rồi gắn tài khoản quen dùng; `tao(thay=1)`);
+  - hồ sơ không ghi User ID / email thì máy không tự biết: bấm **⇄ Đổi tài khoản** ở dòng đó → tìm tài khoản → Gắn.
+    (Nút này có ở mọi dòng đã có tài khoản.)
+  - `/phieuluong` với tài khoản có vai nhân sự chưa gắn hồ sơ: màn báo nay ghi rõ cách gỡ (*nhờ quản lý vào Nhân sự →
+    Tài khoản … gắn tài khoản đã có*), vẫn giữ nút đăng xuất cho người thử thẻ công nhân.
+- **Vì sao không cho `Employee.user_id` tự có quyền xem lương:** quyền xem lương là thứ quản lý CẤP, phải thấy được và
+  gỡ được ở màn Tài khoản (`Employee.ns_tai_khoan`). `user_id` chỉ được ĐỌC để gợi ý; app vẫn không ghi `user_id`
+  (ERPNext sẽ tự cấp role Employee — xem docstring `tai_khoan.py`). Tài khoản Desk được gắn KHÔNG bị thêm role *NS Cong
+  Nhan* (role có trang chủ `/phieuluong` sẽ kéo người Desk sang đó mỗi lần đăng nhập) — họ mở `/phieuluong` khi cần.
+- Mã: `ns/api/tai_khoan.py` (`_tim_user`, `_tk_ho_so`, `_tim_tai_khoan`, `tim_tk`, `tao(tai_khoan, tao_moi, thay)`,
+  `_go_tk`; `danh_sach` / `cua_nv` trả `tk_ho_so`, `tong_hop.gan_lech`), `components/tai_khoan.js` (`hoiTao`, `hoiGan`,
+  `capTheo`, `doiTaiKhoan`, `tkHoSoHtml`), `views/tai_khoan.js`, `views/ho_so.js`, `www/phieuluong.html`. Không đổi
+  DocType, không patch. Build marker `/ns`: `ns-r5`.
+- Test: `test-taikhoan.py` (+33: tái hiện đúng tình trạng bị báo rồi sửa; User ID / email hồ sơ / SĐT viết kiểu khác;
+  không tự gắn; đổi tài khoản không làm mất liên kết giữa chừng; tài khoản hệ thống, tài khoản của hồ sơ khác, người đã
+  nghỉ; `tim_tk` chỉ quản lý; site thiếu cột), `test-giaodien.mjs` (+26, Chromium: màn báo, thanh vàng + lọc, Chuyển sang
+  tài khoản này, quen tay bấm Tạo theo SĐT không sinh tài khoản trùng, tìm rồi gắn, Huỷ không gắn, HR User không có
+  nút, 390px không kéo ngang); thử phá 46/46.
+- **Deploy**: `git pull` → `bench restart` (không migrate, không build). Sau đó quản lý mở **Nhân sự → Tài khoản**, xử lý
+  các dòng báo vàng; ai không được báo vàng mà vẫn kẹt thì **⇄ Đổi tài khoản**.
 
 ### Link / QR đăng nhập một chạm (`/vaoluong?k=…` — `ns/api/dang_nhap.py`, DocType `NS Ma Dang Nhap`)
 
@@ -525,7 +569,8 @@ giữ tổng, quyền), `test-p1.py` (bản tính máy chủ = NGUYÊN Client Sc
 nhánh + 600 phiếu ngẫu nhiên phủ 24 tổ hợp Bình Dương × mã đặc biệt × ăn ca tối × tháng 1), `test-congnhan.py` (rò rỉ: Guest / chưa gắn / bị khoá /
 truyền mã người khác, phiếu tạm tính mặc định + tắt bằng site_config, dòng "tiền chờ cập nhật" khi P1 chưa bật, xem
 như công nhân), `test-taikhoan.py` (tạo theo SĐT,
-xác nhận gắn tài khoản sẵn có, không đụng tài khoản dùng chung / Administrator, khoá → đăng xuất, gỡ);
+xác nhận gắn tài khoản sẵn có, người đã có tài khoản phần mềm — hồ sơ ghi User ID / email, tìm rồi gắn, đổi tài khoản,
+đánh dấu gắn lệch —, không đụng tài khoản dùng chung / Administrator, khoá → đăng xuất, gỡ);
 `test-dangnhap.py` (link một chạm: mã mã hoá — không bản rõ trong DB, link ổn định / đổi link / cấp lại → link cũ chết,
 khoá / thêm role / gỡ hồ sơ → không vào, tài khoản dùng chung không bao giờ có link, máy đang đăng nhập người khác phải
 hỏi, chỉ POST + rate limit, quyền, site chưa migrate);

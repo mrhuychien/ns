@@ -24,6 +24,19 @@ Không có chặn này thì màn "tài khoản công nhân" đổi được mậ
 SĐT trên hồ sơ gõ nhầm một số là trùng tài khoản của người khác → người đó đọc được lương của hồ sơ này. Tìm thấy
 tài khoản sẵn có thì KHÔNG tự gắn: trả tên chủ tài khoản để HR nhìn rồi gọi lại với xac_nhan=1.
 
+═══ NGƯỜI ĐÃ CÓ TÀI KHOẢN PHẦN MỀM (05/12/2026) ═══
+Nhân viên văn phòng / quản lý đăng nhập bằng EMAIL: tài khoản không mang số điện thoại, tìm theo SĐT không ra → trước
+đây màn này lặng lẽ tạo THÊM một tài khoản công nhân theo SĐT và gắn cái đó; người ấy vẫn đăng nhập bằng tài khoản quen
+dùng → /phieuluong báo "chưa gắn hồ sơ" ("đăng xuất để đăng nhập tài khoản công nhân"). Nay:
+  · tìm theo SĐT cả khi số ghi trên tài khoản viết kiểu khác (+84…, có dấu cách / dấu chấm);
+  · SĐT không ra thì xem hồ sơ có ghi sẵn tài khoản không — Employee.user_id (ô "User ID" của ERPNext), rồi tài khoản
+    có email = email trên hồ sơ — có thì HỎI gắn tài khoản đó (không tự gắn, không tự tạo cái mới);
+  · quản lý tìm và chọn thẳng một tài khoản sẵn có (tim_tk → tao(tai_khoan=…)), kể cả ĐỔI cho hồ sơ đã lỡ gắn nhầm
+    (thay=1: gỡ cái cũ + gắn cái mới trong một lần gọi);
+  · danh sách đánh dấu hồ sơ đang gắn LỆCH (tk_ho_so) để phòng nhân sự thấy ai đang kẹt.
+Employee.user_id chỉ được ĐỌC để gợi ý — quyền xem lương vẫn chỉ có khi quản lý bấm gắn (ns_tai_khoan), vẫn thấy được
+và gỡ được ở màn này. Mọi lối gắn tài khoản sẵn có đều qua bước xác nhận tên chủ tài khoản.
+
 ═══ LINK / QR ĐĂNG NHẬP MỘT CHẠM (ns.api.dang_nhap) ═══
 Tài khoản riêng của app có thêm một link /vaoluong?k=… — QR trên màn lúc tạo, QR trên thẻ in, chép gửi Zalo: bấm /
 quét là vào thẳng phiếu lương, không gõ gì. Tài khoản dùng chung KHÔNG có link (xem docstring dang_nhap).
@@ -44,6 +57,9 @@ from ns.api import guard, guard_quan_ly
 
 ROLE_CN = "NS Cong Nhan"
 F_TK = "ns_tai_khoan"
+TK_HE_THONG = ("Administrator", "Guest")
+# Chỗ hồ sơ ghi sẵn tài khoản phần mềm của người đó, theo thứ tự tin cậy: ô "User ID" của ERPNext rồi các ô email.
+F_HO_SO = ("user_id", "company_email", "prefered_email", "personal_email")
 TRANG_CN = "/phieuluong"
 
 # Mật khẩu người ta CHÉP TAY từ thẻ: bỏ 0 O o, 1 l I i. Viết THẲNG từng bảng chữ (sx đã dính: .lower() của
@@ -61,17 +77,23 @@ DO_DAI_MK = 8                              # gõ trên điện thoại; 55^8 ≈
 def chuan_sdt(sdt):
     """SĐT Việt Nam về dạng 0xxxxxxxxx, hoặc throw. Nhận '+84 912 345 678', '84912345678', '0912.345.678' —
     cùng một người phải ra cùng một tài khoản (giống sx.api.nguoidung.chuan_sdt)."""
+    so = _so_long(sdt)
+    if not so:
+        if not str(sdt or "").strip():
+            frappe.throw(_("Hồ sơ chưa có số điện thoại — nhập số để làm tên đăng nhập."))
+        frappe.throw(_("Số điện thoại '{0}' không hợp lệ. Cần 10 số bắt đầu bằng 0 (ví dụ 0912345678).").format(sdt))
+    return so
+
+
+def _so_long(sdt):
+    """SĐT về dạng 0xxxxxxxxx, không hợp lệ → None (KHÔNG throw) — để so với số ghi trên tài khoản sẵn có."""
     so = re.sub(r"[^0-9+]", "", str(sdt or ""))
     if so.startswith("+84"):
         so = "0" + so[3:]
     elif so.startswith("84") and len(so) >= 11:
         so = "0" + so[2:]
     so = so.lstrip("+")
-    if not re.fullmatch(r"0\d{9,10}", so):
-        if not str(sdt or "").strip():
-            frappe.throw(_("Hồ sơ chưa có số điện thoại — nhập số để làm tên đăng nhập."))
-        frappe.throw(_("Số điện thoại '{0}' không hợp lệ. Cần 10 số bắt đầu bằng 0 (ví dụ 0912345678).").format(sdt))
-    return so
+    return so if re.fullmatch(r"0\d{9,10}", so) else None
 
 
 def mat_khau_moi(n=DO_DAI_MK):
@@ -147,12 +169,64 @@ def _can_field():
 
 
 def _tim_user(sdt):
-    """Tài khoản sẵn có của SĐT: theo username, mobile_no, rồi email giả."""
+    """Tài khoản sẵn có của SĐT: theo username, mobile_no, email giả; rồi mobile_no viết KIỂU KHÁC ("+84 912 345 678",
+    "0912.345.678" — tài khoản tạo tay trên Desk): không so được bằng SQL nên chuẩn hoá từng số rồi so."""
     for loc in ({"username": sdt}, {"mobile_no": sdt}):
         u = frappe.db.get_value("User", loc, "name")
         if u:
             return u
-    return frappe.db.get_value("User", f"{sdt}@{_ten_mien()}", "name")
+    u = frappe.db.get_value("User", f"{sdt}@{_ten_mien()}", "name")
+    if u:
+        return u
+    for r in frappe.get_all("User", filters={"mobile_no": ("is", "set")}, fields=["name", "mobile_no"],
+                            order_by="name asc", limit_page_length=0):
+        if _so_long(r.mobile_no) == sdt:                         # tài khoản hệ thống: tao() chặn ở bước sau
+            return r.name
+    return None
+
+
+def _cot_ho_so():
+    meta = frappe.get_meta("Employee")
+    return [f for f in F_HO_SO if meta.has_field(f)]
+
+
+def _tk_ho_so(ds):
+    """{mã NV: tài khoản} — tài khoản phần mềm GHI SẴN trên hồ sơ (F_HO_SO), chỉ những tài khoản còn tồn tại và không
+    phải tài khoản hệ thống. Chỉ ĐỌC để gợi ý: không cấp quyền gì, không ghi Employee.user_id. ds: dòng Employee có
+    các cột _cot_ho_so()."""
+    ung = {}
+    for e in ds:
+        ds_u = []
+        for f in F_HO_SO:
+            v = str(e.get(f) or "").strip()
+            if v:
+                ds_u += [v] if f == "user_id" else [v.lower(), v]     # User.name của Frappe là email viết thường
+        ung[e.get("name")] = [u for u in ds_u if u not in TK_HE_THONG]
+    tat = {u for l in ung.values() for u in l}
+    co = set(frappe.get_all("User", filters={"name": ("in", list(tat))}, pluck="name", limit_page_length=0)) if tat \
+        else set()
+    return {nv: next((u for u in l if u in co), None) for nv, l in ung.items()}
+
+
+def _tim_tai_khoan(chuoi):
+    """Tài khoản quản lý GÕ / CHỌN: đúng email (tên tài khoản), tên đăng nhập, hoặc số điện thoại. Không có → None."""
+    s = str(chuoi or "").strip()
+    if not s:
+        return None
+    for ten in (s, s.lower()):
+        if frappe.db.exists("User", ten):
+            return ten
+    u = frappe.db.get_value("User", {"username": s}, "name")
+    if u:
+        return u
+    so = _so_long(s)
+    return _tim_user(so) if so else None
+
+
+def _nhan_dang_nhap(user, u=None):
+    """Thứ người đó GÕ ở ô đăng nhập: số điện thoại / tên đăng nhập, không có thì email."""
+    u = u or frappe.db.get_value("User", user, ["username", "mobile_no"], as_dict=True) or {}
+    return u.get("username") or u.get("mobile_no") or user
 
 
 def _roles(users):
@@ -189,7 +263,7 @@ def _dang_nhap_sdt():
 def _nv(employee):
     _can_field()
     e = frappe.db.get_value("Employee", employee, ["name", "employee_name", "cell_number", "status", "department",
-                                                   F_TK], as_dict=True)
+                                                   F_TK] + _cot_ho_so(), as_dict=True)
     if not e:
         frappe.throw(_("Không có nhân viên {0}.").format(employee), frappe.DoesNotExistError)
     return e
@@ -233,7 +307,8 @@ def _the(e, user, mat_khau=None, link=None, **them):
     lk = (link or {}).get("link")
     return {
         "employee": e.name, "ten": e.employee_name or e.name, "user": user,
-        "sdt": u.get("username") or u.get("mobile_no") or "", "mat_khau": mat_khau, "bat": bool(cint(u.get("enabled"))),
+        "sdt": u.get("username") or u.get("mobile_no") or "", "dang_nhap": _nhan_dang_nhap(user, u),
+        "mat_khau": mat_khau, "bat": bool(cint(u.get("enabled"))),
         "url": get_url(TRANG_CN), "url_qr": lk or get_url(_dia_chi_the(e.name)),
         "link": lk, "link_moi": bool((link or {}).get("moi")), "link_lan_cuoi": (link or {}).get("lan_cuoi"),
         "link_so_lan": cint((link or {}).get("so_lan")), **them,
@@ -250,6 +325,17 @@ def _dong_tk(user, info, roles):
         "desk": i.get("user_type") == "System User", "rieng": la_tk_rieng(user, roles.get(user, set())),
         "co_that": bool(i),
     }
+
+
+def _dong_ho_so(user, da_gan, info, roles, chu):
+    """Gợi ý cho một dòng: hồ sơ ghi sẵn tài khoản `user` mà tài khoản xem lương đang gắn (`da_gan`) là cái KHÁC / chưa
+    gắn gì → người đó đăng nhập bằng tài khoản quen dùng sẽ KHÔNG xem được lương. `chu`: {tài khoản: mã NV đang gắn} —
+    tài khoản đã gắn cho hồ sơ khác thì không gợi ý (gắn sẽ bị chặn)."""
+    if not user or user == da_gan or user not in info or chu.get(user):
+        return None
+    d = _dong_tk(user, info, roles)
+    d["dang_nhap"] = _nhan_dang_nhap(user, info[user])
+    return d
 
 
 def _thong_tin_user(users):
@@ -269,19 +355,24 @@ def danh_sach():
     """Mọi nhân viên đang làm + nhân viên đã nghỉ / tạm nghỉ còn tài khoản. Lọc / tìm ở trình duyệt (≈100 dòng)."""
     guard()
     co_field = _co_field()
-    fields = ["name", "employee_name", "department", "status", "cell_number"] + ([F_TK] if co_field else [])
+    fields = ["name", "employee_name", "department", "status", "cell_number"] + (
+        [F_TK] + _cot_ho_so() if co_field else [])
     nv = frappe.get_all("Employee", filters={"status": "Active"}, fields=fields, order_by="employee_name asc",
                         limit_page_length=0)
     if co_field:
         nv += frappe.get_all("Employee", filters={"status": ("!=", "Active"), F_TK: ("is", "set")}, fields=fields,
                              order_by="employee_name asc", limit_page_length=0)
-    users = {e.get(F_TK) for e in nv if e.get(F_TK)}
+    # Tài khoản phần mềm ghi sẵn trên hồ sơ — chỉ xét người ĐANG LÀM (người đã nghỉ thì việc cần làm là gỡ)
+    ho_so = _tk_ho_so([e for e in nv if e.status == "Active"]) if co_field else {}
+    chu = {e.get(F_TK): e.name for e in nv if e.get(F_TK)}
+    users = set(chu) | {u for u in ho_so.values() if u}
     info, roles = _thong_tin_user(users), _roles(users)
     dong = []
     for e in nv:
         tk = _dong_tk(e.get(F_TK), info, roles)
         dong.append({"employee": e.name, "employee_name": e.employee_name, "department": e.department,
-                     "status": e.status, "cell_number": e.cell_number, "tai_khoan": tk})
+                     "status": e.status, "cell_number": e.cell_number, "tai_khoan": tk,
+                     "tk_ho_so": _dong_ho_so(ho_so.get(e.name), e.get(F_TK), info, roles, chu)})
     active = [d for d in dong if d["status"] == "Active"]
     return {
         "co_field": co_field, "dang_nhap_sdt": _dang_nhap_sdt(), "url": get_url(TRANG_CN), "dong": dong,
@@ -294,6 +385,8 @@ def danh_sach():
             "bi_khoa": sum(1 for d in dong if d["tai_khoan"] and not d["tai_khoan"]["bat"]),
             "nghi_con_tk": sum(1 for d in dong if d["status"] != "Active" and d["tai_khoan"]
                                and d["tai_khoan"]["bat"]),
+            # đã cấp xem lương nhưng bằng tài khoản KHÁC tài khoản phần mềm người đó đang dùng
+            "gan_lech": sum(1 for d in active if d["tai_khoan"] and d["tk_ho_so"]),
         },
     }
 
@@ -306,43 +399,107 @@ def cua_nv(employee):
         return {"co_field": False, "tai_khoan": None, "dang_nhap_sdt": _dang_nhap_sdt()}
     e = _nv(employee)
     user = e.get(F_TK)
-    users = {user} if user else set()
+    hs = _tk_ho_so([e]).get(e.name) if e.status == "Active" else None
+    users = {u for u in (user, hs) if u}
+    info, roles = _thong_tin_user(users), _roles(users)
+    chu = {hs: frappe.db.get_value("Employee", {F_TK: hs, "name": ("!=", e.name)}, "name")} if hs else {}
     return {"co_field": True, "employee": e.name, "cell_number": e.cell_number, "dang_nhap_sdt": _dang_nhap_sdt(),
-            "url": get_url(TRANG_CN), "tai_khoan": _dong_tk(user, _thong_tin_user(users), _roles(users))}
+            "url": get_url(TRANG_CN), "tai_khoan": _dong_tk(user, info, roles),
+            "tk_ho_so": _dong_ho_so(hs, user, info, roles, chu)}
+
+
+@frappe.whitelist()
+def tim_tk(q=None):
+    """Tìm TÀI KHOẢN SẴN CÓ trên phần mềm để gắn vào một hồ sơ (hộp thoại Tạo / Đổi tài khoản): theo tên, email, tên
+    đăng nhập, số điện thoại. Chỉ quản lý — đây là danh sách người dùng của cả site."""
+    guard_quan_ly()
+    q = str(q or "").strip()
+    if len(q) < 2:
+        return []
+    like = f"%{q}%"
+    ds = frappe.get_all(
+        "User", filters={"name": ("not in", list(TK_HE_THONG))},
+        or_filters=[["full_name", "like", like], ["name", "like", like], ["username", "like", like],
+                    ["mobile_no", "like", like]],
+        fields=["name", "username", "mobile_no", "full_name", "enabled", "last_login", "user_type"],
+        order_by="full_name asc", limit_page_length=12)
+    info = {u.name: u for u in ds}
+    roles = _roles(set(info))
+    chu = {}
+    if info and _co_field():
+        for r in frappe.get_all("Employee", filters={F_TK: ("in", list(info))}, fields=["name", "employee_name", F_TK],
+                                limit_page_length=0):
+            chu[r.get(F_TK)] = {"employee": r.name, "ten": r.employee_name}
+    out = []
+    for u in info:
+        d = _dong_tk(u, info, roles)
+        d.update({"dang_nhap": _nhan_dang_nhap(u, info[u]), "gan_cho": chu.get(u)})
+        out.append(d)
+    return out
 
 
 # ─────────────────────────────────────────────────────────────────── ghi ──
 
 
 @frappe.whitelist()
-def tao(employee, sdt=None, xac_nhan=0):
+def tao(employee, sdt=None, xac_nhan=0, tai_khoan=None, tao_moi=0, thay=0):
     """Cấp tài khoản xem lương cho một nhân viên.
 
     - SĐT chưa có tài khoản → tạo tài khoản riêng (role NS Cong Nhan), trả mật khẩu (hiện một lần) để in thẻ.
     - SĐT đã có tài khoản → CHƯA gắn: trả {can_xac_nhan, ten_tai_khoan, …}; HR xác nhận thì gọi lại xac_nhan=1 →
       gắn, không đổi mật khẩu (người đó đăng nhập bằng mật khẩu đang dùng).
+    - SĐT không ra tài khoản nào nhưng HỒ SƠ ghi sẵn tài khoản phần mềm (_tk_ho_so) → trả {can_xac_nhan, nguon:
+      "ho_so"} và KHÔNG tạo gì, kể cả khi xac_nhan=1: muốn gắn thì gọi lại với tai_khoan=<tài khoản đó> (gắn đúng cái
+      quản lý vừa nhìn thấy), muốn vẫn tạo tài khoản riêng theo SĐT thì tao_moi=1.
+    - tai_khoan=<email / tên đăng nhập / SĐT của một tài khoản sẵn có> → gắn đúng tài khoản đó (vẫn qua xác nhận).
+    - thay=1 (kèm tai_khoan): hồ sơ ĐÃ có tài khoản xem lương → gỡ cái cũ (như nút Gỡ) rồi gắn cái mới trong một lần.
     """
     guard_quan_ly()
     e = _nv(employee)
-    if e.get(F_TK):
-        frappe.throw(_("{0} đã có tài khoản xem lương ({1}). Muốn đổi thì Gỡ trước.").format(
-            e.employee_name, e.get(F_TK)))
-    so = chuan_sdt(sdt or e.cell_number)
-    user = _tim_user(so)
+    cu = e.get(F_TK)
+    chon = str(tai_khoan or "").strip()
+    if cu and not (cint(thay) and chon):
+        frappe.throw(_("{0} đã có tài khoản xem lương ({1}). Muốn đổi thì Gỡ trước.").format(e.employee_name, cu))
+    so, nguon = None, "sdt"
+    if chon:
+        user, nguon = _tim_tai_khoan(chon), "chon"
+        if not user:
+            frappe.throw(_("Không có tài khoản '{0}' trên phần mềm — cần đúng email / tên đăng nhập / số điện thoại "
+                           "của tài khoản đó.").format(chon))
+        if user == cu:
+            frappe.throw(_("{0} đang gắn đúng tài khoản {1} rồi.").format(e.employee_name, user))
+    else:
+        tho = sdt or e.cell_number
+        so = chuan_sdt(tho) if str(tho or "").strip() else None
+        user = _tim_user(so) if so else None
+        if not user and not cint(tao_moi):
+            user = _tk_ho_so([e]).get(e.name)
+            if user and frappe.db.exists("Employee", {F_TK: user, "name": ("!=", e.name)}):
+                user = None                          # tài khoản đó đang là của hồ sơ khác → không gợi ý
+            nguon = "ho_so" if user else "sdt"
+        if not user:
+            so = chuan_sdt(tho)                      # sắp tạo tài khoản mới: bắt buộc có số hợp lệ
     if user:
-        if user in ("Administrator", "Guest"):
+        if user in TK_HE_THONG:
             frappe.throw(_("Không gắn được tài khoản hệ thống."))
         khac = frappe.db.get_value("Employee", {F_TK: user, "name": ("!=", e.name)}, ["name", "employee_name"],
                                    as_dict=True)
         if khac:
-            frappe.throw(_("Số {0} là tài khoản đang gắn với hồ sơ {1} ({2}). Mỗi tài khoản chỉ xem lương của một "
-                           "người — kiểm lại số điện thoại.").format(so, khac.employee_name, khac.name))
-        u = frappe.db.get_value("User", user, ["full_name", "enabled", "user_type"], as_dict=True) or {}
+            if nguon == "sdt":
+                frappe.throw(_("Số {0} là tài khoản đang gắn với hồ sơ {1} ({2}). Mỗi tài khoản chỉ xem lương của "
+                               "một người — kiểm lại số điện thoại.").format(so, khac.employee_name, khac.name))
+            frappe.throw(_("Tài khoản {0} đang gắn với hồ sơ {1} ({2}). Mỗi tài khoản chỉ xem lương của một người — "
+                           "gỡ ở hồ sơ đó trước.").format(user, khac.employee_name, khac.name))
+        u = frappe.db.get_value("User", user, ["full_name", "enabled", "user_type", "username", "mobile_no"],
+                                as_dict=True) or {}
         rieng = la_tk_rieng(user)
-        if not cint(xac_nhan):
-            return {"can_xac_nhan": True, "employee": e.name, "ten": e.employee_name, "sdt": so, "user": user,
+        if not cint(xac_nhan) or nguon == "ho_so":
+            return {"can_xac_nhan": True, "employee": e.name, "ten": e.employee_name, "sdt": so or "", "user": user,
+                    "nguon": nguon, "dang_nhap": _nhan_dang_nhap(user, u), "thay": cu or None,
                     "ten_tai_khoan": u.get("full_name") or user, "bat": bool(cint(u.get("enabled"))),
                     "dung_chung": not rieng, "desk": u.get("user_type") == "System User"}
+        if cu:
+            _go_tk(e)                                            # thay=1: gỡ tài khoản đang gắn trước
         _gan(e.name, user)
         if rieng and not cint(u.get("enabled")):
             _dat_bat(user, 1)                                    # tài khoản riêng của app đang khoá → mở lại
@@ -461,9 +618,14 @@ def go(employee):
     Tài khoản riêng của app thì khoá luôn (không còn việc gì để làm); tài khoản dùng chung chỉ bỏ role NS Cong Nhan."""
     guard_quan_ly()
     e = _nv(employee)
-    user = e.get(F_TK)
-    if not user:
+    if not e.get(F_TK):
         return {"employee": e.name, "user": None}
+    return {"employee": e.name, "user": _go_tk(e)}
+
+
+def _go_tk(e):
+    """Việc của nút Gỡ cho hồ sơ `e` (đang có tài khoản). Trả tài khoản vừa gỡ. Không kiểm quyền — người gọi đã guard."""
+    user = e.get(F_TK)
     _gan(e.name, None)
     xoa = _dang_nhap("xoa")
     if xoa:
@@ -476,4 +638,4 @@ def go(employee):
             doc.remove_roles(ROLE_CN)
         if rieng:
             _dat_bat(user, 0)
-    return {"employee": e.name, "user": user}
+    return user

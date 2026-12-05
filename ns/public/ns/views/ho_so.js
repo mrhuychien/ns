@@ -8,7 +8,7 @@ import { showModal, closeModal, confirmModal } from '../components/modal.js';
 import { inputFor, readValue, displayValue } from '../components/field.js';
 import { canhBaoList } from '../components/canh_bao.js';
 import { phieuLuongHtml } from '../components/phieu_luong.js';
-import { tkHtml, tkNutHtml, ganNutTaiKhoan } from '../components/tai_khoan.js';
+import { tkHtml, tkHoSoHtml, tkNutHtml, ganNutTaiKhoan } from '../components/tai_khoan.js';
 
 const CTX = window.NS_CONTEXT || {};
 const F = {
@@ -278,9 +278,9 @@ export async function render({ container, params, query = {}, setHeader }) {
         let d;
         try { d = await ns.taiKhoan.cuaNv(name); } catch (e) { o.innerHTML = ''; return; }
         if (!d.co_field) { o.innerHTML = ''; return; }
-        const nv = { employee: name, employee_name: st.data.employee_name, cell_number: d.cell_number, tai_khoan: d.tai_khoan };
+        const nv = { employee: name, employee_name: st.data.employee_name, cell_number: d.cell_number, tai_khoan: d.tai_khoan, tk_ho_so: d.tk_ho_so };
         o.innerHTML = `<div class="ns-risk-bar ns-info-bar" style="margin:0"><span>🔑 <b>Tài khoản xem lương:</b></span><span>${tkHtml(d.tai_khoan)}</span>
-            <span class="ns-actions">${tkNutHtml(nv)}${d.tai_khoan ? `<a class="ns-btn ns-btn-sm ns-btn-ghost" href="/phieuluong?nv=${encodeURIComponent(name)}" target="_blank">👁 Xem như công nhân</a>` : ''}</span></div>`;
+            <span class="ns-actions">${tkNutHtml(nv)}${d.tai_khoan ? `<a class="ns-btn ns-btn-sm ns-btn-ghost" href="/phieuluong?nv=${encodeURIComponent(name)}" target="_blank">👁 Xem như công nhân</a>` : ''}</span></div>${tkHoSoHtml(nv)}`;
         ganNutTaiKhoan(o, () => nv, () => drawTaiKhoan(o));
     }
 

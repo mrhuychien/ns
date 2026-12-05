@@ -50,17 +50,22 @@ window.NS_CONTEXT = {{ cn_context | tojson }};
     <div class="ns-empty ns-cn-bao" id="cn-chua-gan">
       <div class="ns-empty-icon">🔒</div>
       {% if la_hr %}
-      <div class="ns-empty-title">Máy đang đăng nhập bằng tài khoản phòng nhân sự</div>
+      {# Hai người hay gặp màn này: (1) nhân viên văn phòng / quản lý muốn xem lương CỦA MÌNH nhưng quyền xem lương
+         chưa gắn vào tài khoản đang dùng (hay gặp: đã lỡ tạo thêm một tài khoản theo SĐT); (2) phòng nhân sự thử thẻ. #}
+      <div class="ns-empty-title">Tài khoản này chưa được gắn để xem lương</div>
       <div>Đang đăng nhập: <b>{{ ten_tk | e }}</b> ({{ frappe.session.user | e }}).<br>
-        Trang này để công nhân xem phiếu lương của chính mình. Muốn thử thẻ của công nhân: đăng xuất rồi đăng nhập
-        bằng <b>số điện thoại + mật khẩu in trên thẻ</b>.</div>
+        <b>Muốn xem phiếu lương của chính mình bằng tài khoản này:</b> nhờ quản lý nhân sự vào <i>Nhân sự → Tài
+        khoản</i>, ở dòng tên bạn bấm <b>Tạo tài khoản</b> (đã lỡ tạo rồi: <b>⇄ Đổi tài khoản</b>) và chọn <b>gắn tài
+        khoản đã có</b> — không cần thêm tài khoản mới.<br>
+        Muốn thử thẻ của công nhân: đăng xuất rồi đăng nhập bằng <b>số điện thoại + mật khẩu in trên thẻ</b>.</div>
       <button class="ns-btn ns-btn-primary ns-cn-nut" data-cn-dang-xuat>Đăng xuất để đăng nhập tài khoản công nhân</button>
       <div class="ns-text-sm">Cấp tài khoản: <a class="ns-link" href="/ns#/tai-khoan">Nhân sự → Tài khoản</a> · xem như
         công nhân: nút 👁 ở màn Tài khoản</div>
       {% else %}
       <div class="ns-empty-title">Tài khoản chưa gắn với hồ sơ nhân viên</div>
       <div>Đang đăng nhập: <b>{{ ten_tk | e }}</b> ({{ frappe.session.user | e }}) — tài khoản này chưa được gắn với hồ sơ
-        của bạn.<br>Liên hệ phòng nhân sự, hoặc đăng xuất để đăng nhập tài khoản khác.</div>
+        của bạn.<br>Nhờ phòng nhân sự gắn <b>đúng tài khoản này</b> vào hồ sơ của bạn (Nhân sự → Tài khoản), hoặc đăng
+        xuất để đăng nhập tài khoản khác.</div>
       <button class="ns-btn ns-btn-primary ns-cn-nut" data-cn-dang-xuat>Đăng xuất</button>
       {% endif %}
     </div>

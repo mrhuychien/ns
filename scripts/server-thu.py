@@ -107,6 +107,26 @@ def seed_dai():
            luong_thuc_nhan=tong + 720_000, chi_tiet=ct, dong=dong, phat=[])
 
 
+def seed_vp():
+    """Người ĐÃ CÓ tài khoản phần mềm (báo lỗi 05/12/2026) — thêm lên trên seed():
+    · Lê Kế Toán: tài khoản Desk kt@cty.vn (không SĐT), hồ sơ ghi User ID, CHƯA cấp xem lương;
+    · Vũ Thủ Quỹ: tài khoản Desk tq@cty.vn, hồ sơ ghi User ID, nhưng xem lương lại gắn tài khoản công nhân tạo thêm
+      theo SĐT (đúng tình trạng bị báo: đăng nhập tq@cty.vn không xem được lương);
+    · Đỗ Thị Văn Thư: tài khoản Desk vt@cty.vn, hồ sơ KHÔNG ghi gì → phải tìm tài khoản theo tên."""
+    F.them("Role", "NS Cong Nhan", role_name="NS Cong Nhan", desk_access=0, home_page="phieuluong")
+    F.them_user("kt@cty.vn", ["HR User"], full_name="Lê Kế Toán")
+    F.them_user("tq@cty.vn", ["HR User"], full_name="Vũ Thủ Quỹ")
+    F.them_user("vt@cty.vn", ["HR User"], full_name="Đỗ Thị Văn Thư")
+    F.them_user("0977777777@ns.local", ["NS Cong Nhan"], username="0977777777", mobile_no="0977777777",
+                full_name="Vũ Thủ Quỹ")
+    F.them("Employee", "HR-EMP-00021", employee_name="Lê Kế Toán", status="Active", department="Văn phòng - HGC",
+           cell_number="0955555555", user_id="kt@cty.vn")
+    F.them("Employee", "HR-EMP-00022", employee_name="Vũ Thủ Quỹ", status="Active", department="Văn phòng - HGC",
+           cell_number="0977777777", user_id="tq@cty.vn", ns_tai_khoan="0977777777@ns.local")
+    F.them("Employee", "HR-EMP-00023", employee_name="Đỗ Thị Văn Thư", status="Active", department="Văn phòng - HGC",
+           cell_number="0933000111")
+
+
 def seed():
     """Dữ liệu mẫu: một công nhân khoán (An), một công nhật (Bình), một người chưa có tài khoản (Cường)."""
     F.don_dep()
@@ -259,6 +279,9 @@ class H(BaseHTTPRequestHandler):
                        bangghiloiphat=[])
             else:
                 seed_thong()
+            return self._gui(200, "ok")
+        if p == "/__test/vp":                     # thêm ba người văn phòng đã có tài khoản phần mềm
+            seed_vp()
             return self._gui(200, "ok")
         if p == "/__test/dai":                    # thêm phiếu khoán dài 26 ngày (bản in nhiều trang)
             seed_dai()
