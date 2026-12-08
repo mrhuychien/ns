@@ -157,7 +157,7 @@ không lệch. Thử phá 13/13. Client Script trên site đổi thì chép lạ
 
 **Tham số**: hằng số đọc từ `SX Settings` (cùng chỗ lương khoán); ô trống thì dùng số của **quy chế 09/TB-HGC** (mục
 dưới: ăn trưa 30.000, ăn tối 15.000, hệ số 1,2, chuyên cần 200.000 / 300.000 / 1.000.000, chuẩn 22, hỗ trợ 70.000, thâm
-niên 5%, cao điểm 11, 12, 1). Số gõ cứng trong JS (ăn ca 20.000, ăn đêm 10.000, ăn đêm khi làm thêm TRÊN 3 giờ) giữ ở
+niên 5%, cao điểm 11, 12, 1; ăn đêm khi làm thêm trên 3 giờ — 08/12/2026). Số gõ cứng trong JS (ăn ca 20.000, ăn đêm 10.000) giữ ở
 `ns.salaryday.JS` chỉ để kiểm port: `doi_chieu` và scripts/test-p1.py chạy máy chủ ở chế độ JS (`tham_so_js()`), rồi in
 các chỗ máy chủ tính khác Client Script cũ.
 
@@ -626,7 +626,42 @@ Yêu cầu: "đây là quy chế lương, rà soát lại xem hiện tại thự
 | §4 Hỗ trợ việc làm 70.000 / ngày thiếu so với 22, tự ý nghỉ thì không | ✓; tháng 2 không tính — vướng Tết nguyên đán (xác nhận 01/12/2026) | ✓ như công nhật |
 | §5 Ăn trưa 30.000 / ăn tối 15.000 | **Sửa**: mặc định 30.000 / 15.000; site đang để số cũ → `ns.quy_che.kiem` | Theo SX Settings (mặc định của sx vẫn 20.000 / 10.000) → `kiem` |
 | §6 Làm Chủ nhật / làm thêm giờ +20% | ✓ hệ số 1,2 | ✓ hệ số 1,2 (lương SP ngày Chủ nhật, ngày lễ) |
-| §6 Làm thêm từ 4 giờ: ăn ca 15.000 | **Sửa**: từ 4 giờ trở lên (Client Script cũ: TRÊN 3 giờ — 3,5 giờ cũng có) | QC chấm "ăn đêm" tay |
+| §6 Làm thêm từ 4 giờ: ăn ca 15.000 | **Theo quyết định 08/12/2026: TRÊN 3 giờ**, mức 15.000 (01/12 → 08/12 từng tính "từ 4 giờ" theo chữ quy chế; Client Script cũ: trên 3 giờ, 10.000) — mục dưới bảng | QC chấm "ăn đêm" tay |
+
+### Ăn đêm công nhật: làm thêm TRÊN 3 giờ, mức 15.000 (chủ xưởng quyết định 08/12/2026)
+
+- **Hỏi**: *"kiểm tra cho anh bên công nhật cơ chế cho suất ăn đêm thế nào"* → đang là "làm thêm **từ 4 giờ** trở lên,
+  15.000" (theo chữ của quy chế §6, áp từ 01/12/2026). → *"Sửa lại quy tắc. Làm thêm trên 3h thì có ăn đêm, mức 15.000."*
+- **Quy tắc mới** (`ns.salaryday.co_an_dem`, `FALLBACK["GIO_AN_DEM"] = 3`, so **lớn hơn**): ngày nào giờ làm thêm **> 3**
+  thì có 1 suất ăn đêm — **3 giờ đúng: chưa có; 3,25 / 3,5 / 4 giờ: có**. Tức quay về quy tắc GIỜ của Client Script cũ,
+  giữ MỨC TIỀN của quy chế (15.000; Client Script cũ 10.000). Thay đổi thật sự so với một tuần qua: ngày làm thêm
+  **trên 3 đến dưới 4 giờ** (vd 3,5 giờ) nay có thêm 15.000.
+- **Không đổi**: mức tiền vẫn đọc ô *tiền ăn đêm* của SX Settings (trống → 15.000; **để 0 thì ra 0**; ô này dùng chung
+  với ăn đêm QC chấm cho lương khoán); không phụ thuộc ăn ca (nửa công mà làm thêm trên 3 giờ vẫn có ăn đêm); phiếu tích
+  **Ăn ca tối tại công ty** → không tính ăn đêm; **Bình Dương - HGC** không có ăn đêm; HR-EMP-00035 tiền ăn 0. Ngưỡng
+  3 giờ nằm trong mã (không có ô cài đặt). Lương khoán không liên quan (QC chấm "ăn đêm" tay).
+- **Phiếu nào đổi số**:
+  - phiếu **NHÁP** (tháng 12, và tháng 11 nếu còn nháp): tính lại ở **lần lưu kế tiếp** (chấm công ở `/chamcong2`, bấm
+    Lưu trên Desk). Tính ngay cả tháng: xem trước `bench --site <site> execute ns.quy_che.tinh_lai_thang --kwargs
+    "{'thang':12,'nam':2026}"`, thêm `'luu':1` để ghi;
+  - phiếu **ĐÃ DUYỆT** (vd tháng 11): **KHÔNG tự cập nhật** — Frappe không chạy lại công thức trên phiếu đã duyệt, và
+    `tinh_lai_thang` chỉ đụng phiếu nháp (test canh: phiếu đã duyệt giữ nguyên tiền ăn). Muốn áp quy tắc mới cho tháng
+    11: Bảng lương tháng → tick phiếu → **↩ Huỷ duyệt** (ghi lý do) → bản nháp `-1` được tính lại NGAY theo quy tắc
+    đang chạy; bảng kết quả nêu phiếu nào *ra số khác số đã duyệt* → **Duyệt lại**. Lưu ý: huỷ duyệt tính lại **cả
+    phiếu** theo mọi tham số hiện hành (không riêng ăn đêm), phiếu *Đã chi trả* bị chặn, và tiền đã chi theo số cũ thì
+    phải báo kế toán (mục *Huỷ duyệt để sửa*). Chỉ người có ngày làm thêm trên 3 đến dưới 4 giờ mới đổi số (+15.000
+    mỗi ngày như vậy).
+- **Chỗ hiển thị**: dòng *Cách ước tính* dưới lịch phiếu công nhật ghi *"ăn đêm 15.000 đ khi làm thêm trên 3 giờ"*
+  (trước: "ăn tối … từ 4 giờ"); lịch ước tính từng ngày dùng cùng hàm nên khớp phiếu. `ns.quy_che.kiem` in *"công nhật
+  TRÊN 3 giờ (chủ xưởng quyết định 08/12/2026 — quy chế ghi "từ 4 giờ")"*.
+- **Lệch với văn bản quy chế 09/TB-HGC §6** ("từ 4 giờ trở lên") là có chủ đích theo quyết định trên — nếu cần khớp
+  giấy tờ thì sửa thông báo quy chế, không phải sửa mã.
+- Mã: `ns/salaryday.py` (bỏ cờ `AN_DEM_JS`: máy chủ và chế độ kiểm port nay cùng quy tắc giờ), `ns/quy_che.py`,
+  `ns/api/phieu_luong.py`, `components/phieu_luong.js`. Build marker `/ns` **ns-r8**, trang công nhân **ns-cn10**.
+- Test: `test-quyche.py` (3 giờ đúng không / 3,01 – 3,5 – 4 có; nửa công; ăn ca tối tại công ty; phiếu đã duyệt giữ
+  nguyên), `test-tienngay.py`, `test-p1.py`, `test-phieuluong.py`, `test-giaodien.mjs` (dòng cách ước tính); đột biến
+  10/10. **Chưa thử trên bench thật.**
+- **Deploy**: `git pull` → `bench restart` (không migrate, không build).
 
 **Lệnh** (`ns/quy_che.py`):
 

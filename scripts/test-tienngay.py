@@ -68,10 +68,11 @@ kiem("… theo quy tắc ngày lễ cũ của Client Script (chỉ 1/1) thì là
 kiem("nửa công: 125.000, KHÔNG ăn ca (ăn ca chỉ ngày đủ 1 công)",
      ngay1(dict(ngaycc=D(2026, 10, 3), congngay=0.5, themgio=0)) == {"luong": 125_000, "lam_them": 0, "an": 0,
                                                                     "tong": 125_000})
-kiem("làm thêm từ 4 giờ: thêm ăn tối (4 giờ → 250.000 + 150.000 + 30.000 + 15.000 = 445.000)",
+kiem("làm thêm trên 3 giờ: thêm ăn đêm (4 giờ → 250.000 + 150.000 + 30.000 + 15.000 = 445.000)",
      ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=4))["tong"] == 445_000)
-kiem("… làm thêm 3,5 giờ: CHƯA có ăn tối (quy chế §6 — Client Script cũ thì có: trên 3 giờ)",
-     ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=3.5))["an"] == 30_000
+kiem("… làm thêm 3,5 giờ: CÓ ăn đêm; 3 giờ đúng: CHƯA có (08/12/2026: trên 3 giờ — như Client Script cũ, mức 15.000)",
+     ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=3.5))["an"] == 45_000
+     and ngay1(dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=3))["an"] == 30_000
      and SD.tien_tung_ngay(phieu([dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=3.5)]), SD.tham_so_js())["ngay"][0][
          "an"] == 30_000 and SD.tien_tung_ngay(phieu([dict(ngaycc=D(2026, 10, 1), congngay=1, themgio=3)]),
                                                SD.tham_so_js())["ngay"][0]["an"] == 20_000)
@@ -94,7 +95,7 @@ kiem("chưa có lương cơ bản / không có dòng chấm công → None (khô
 t = SD.tien_tung_ngay(phieu([dict(ngaycc=D(2026, 10, 4), congngay=1, themgio=0)]))
 kiem("kèm đơn giá để màn hình ghi cách tính (1 công, hệ số, giờ chuẩn, ăn ca / ăn đêm)",
      (round(t["don_gia_cong"]), t["he_so_le"], t["gio_chuan"], t["an_ca"], t["an_dem"], t["binh_duong"])
-     == (250_000, 1.2, 8.0, 30_000, 15_000, False) and t["ngay"][0]["he_so"] is True and t["gio_an_dem"] == 4, str(t))
+     == (250_000, 1.2, 8.0, 30_000, 15_000, False) and t["ngay"][0]["he_so"] is True and t["gio_an_dem"] == 3, str(t))
 
 print("\n-- Σ các ngày = đúng ba khoản tinh_lai tính, trên phiếu ngẫu nhiên --")
 rd = random.Random(20261130)
@@ -117,7 +118,7 @@ for bd, emp, ancatoi, thang1 in TO_HOP:        # Bình Dương × mã đặc bi�
                     department="Bình Dương - HGC" if bd else rd.choice(["Văn phòng - HGC", "Công khoán - HGC", None]),
                     luongcoban=rd.choice([5_200_000, 6_500_000, 7_150_000, 9_000_000]))
         ts = rd.choice([TS, ts2, SD.tham_so_js(), dict(TS, NGAY_NHU_CHU_NHAT=SD.JS_NGAY_LE),
-                        dict(ts2, NGAY_NHU_CHU_NHAT="27/07, 24/11/2026"), dict(ts2, AN_DEM_JS=1, GIO_AN_DEM=3)])
+                        dict(ts2, NGAY_NHU_CHU_NHAT="27/07, 24/11/2026"), dict(ts2, GIO_AN_DEM=4), dict(ts2, GIO_AN_DEM=2.5)])
         lnc, llt, anca = ba_khoan(doc, ts)
         t = SD.tien_tung_ngay(doc, ts)
         ok = (len(t["ngay"]) == len(rows)

@@ -130,16 +130,16 @@ def lech(doc, js):
 
 
 print("-- tham số: không có SX Settings → số của quy chế 09/TB-HGC + ngày lễ mặc định --")
-kiem("ăn trưa 30.000 · ăn tối 15.000 (làm thêm từ 4 giờ) · hệ số 1,2 · chuyên cần 200.000 / 300.000 / 1.000.000 · "
+kiem("ăn trưa 30.000 · ăn đêm 15.000 (làm thêm trên 3 giờ) · hệ số 1,2 · chuyên cần 200.000 / 300.000 / 1.000.000 · "
      "chuẩn 22 · hỗ trợ 70.000 · thâm niên 5% · tháng cao điểm 11, 12, 1",
      (TS["AN_CA"], TS["AN_DEM"], TS["GIO_AN_DEM"], TS["HE_SO_LE"], TS["CC_DAT"], TS["CC_DU"], TS["CC_DU_CAO_DIEM"],
       TS["CHUAN"], TS["HO_TRO_NGAY"], TS["TY_LE"], SD._thang_cao_diem(TS))
-     == (30_000, 15_000, 4, 1.2, 200_000, 300_000, 1_000_000, 22, 70_000, 0.05, {11, 12, 1}), str(TS))
-kiem("… khác JS đúng các chỗ có chủ đích: tiền ăn + ngưỡng ăn tối + chuyên cần nghỉ 1 Chủ nhật theo quy chế, ngày "
+     == (30_000, 15_000, 3, 1.2, 200_000, 300_000, 1_000_000, 22, 70_000, 0.05, {11, 12, 1}), str(TS))
+kiem("… khác JS đúng các chỗ có chủ đích: tiền ăn + chuyên cần nghỉ 1 Chủ nhật theo quy chế (ngưỡng ăn đêm nay Y NHƯ JS: "
+     "trên 3 giờ — 08/12/2026), ngày "
      "tính như Chủ nhật 01/01, 27/07, 24/11 (JS chỉ 01/01); chế độ JS thì không khác gì",
      SD.tham_so_khac_js(TS) == [("AN_CA", 30_000.0, 20_000.0), ("AN_DEM", 15_000.0, 10_000.0),
                                 ("NGAY_NHU_CHU_NHAT", "01/01, 27/07, 24/11", "01/01"),
-                                ("GIO_AN_DEM", "≥ 4 giờ", "> 3 giờ"),
                                 ("CHUYEN_CAN", "nghỉ 1 Chủ nhật (xưởng chạy cả tháng) vẫn mức cả tháng",
                                  "nghỉ 1 Chủ nhật → mức thường")] and SD.tham_so_khac_js(TS_JS) == [],
      str(SD.tham_so_khac_js(TS)))

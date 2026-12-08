@@ -128,7 +128,7 @@ function cachUocTinh(u) {
     return `<div class="ns-pl-lich-chu">Cách ước tính: 1 công = <b>${esc(dong(u.don_gia_cong))}</b> (lương cơ bản ÷ 26)${
         u.binh_duong ? '' : ` · Chủ nhật, ngày lễ × ${formatNumber(u.he_so_le, 2)}`} · 1 giờ làm thêm = <b>${esc(dong(u.gio_them))}</b>${
         u.an_ca ? ` · ăn ca ${esc(dong(u.an_ca))} ${u.binh_duong ? 'mỗi công nguyên' : 'ngày đủ 1 công'}` : ''}${
-        u.an_dem ? ` · ăn tối ${esc(dong(u.an_dem))} khi làm thêm từ ${formatNumber(u.gio_an_dem || 4, 2)} giờ` : ''}.</div>`;
+        u.an_dem ? ` · ăn đêm ${esc(dong(u.an_dem))} khi làm thêm trên ${formatNumber(u.gio_an_dem || 3, 2)} giờ` : ''}.</div>`;
 }
 
 /** Bấm ô lịch → cuộn tới ngày đó (nháy sáng); bấm "↑ Lịch" ở đầu một ngày → cuộn về lịch. */

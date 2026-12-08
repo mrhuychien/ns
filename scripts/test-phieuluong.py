@@ -186,7 +186,7 @@ kiem("phiếu ghi số KHÁC công thức (dữ liệu mẫu cố ý lệch) →
      (u["tong"], u["phieu"], u["khop"]) == (828_750, 6_930_000, False), str(u))
 kiem("… kèm đơn giá cho dòng 'cách ước tính' (1 công, 1 giờ làm thêm, ăn trưa, ăn tối + từ mấy giờ, hệ số)",
      (u["don_gia_cong"], u["gio_them"], u["an_ca"], u["an_dem"], u["gio_an_dem"], u["he_so_le"], u["binh_duong"])
-     == (250_000, 37_500, 30_000, 15_000, 4, 1.2, False), str(u))
+     == (250_000, 37_500, 30_000, 15_000, 3, 1.2, False), str(u))
 SD = F.nap("ns.salaryday")
 F.them("SalaryDay", "PLC-KHOP", employee="HR-EMP-2", month=10, year=2026, docstatus=0, luongcoban=6_500_010,
        ngaysanxuat=26, chamcong=[dict(ngaycc=date(2026, 10, d), congngay=1, themgio=0) for d in (5, 6, 7)])

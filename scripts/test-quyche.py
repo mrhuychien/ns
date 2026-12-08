@@ -117,9 +117,9 @@ kiem("… bảng ghi đủ: quy chế / SX Settings / công nhật / khoán, dò
 if PL:
     kiem("… số khoán lấy từ CHÍNH mã sx (_cau_hinh): ăn ca 20.000", cot["AN_CA"]["khoan"] == 20000)
 kiem("chưa sua=1 → không ghi gì, chỉ chỉ cách sửa", not GHI and "'sua':1" in o)
-kiem("in luôn ngưỡng ăn tối của công nhật (từ 4 giờ), Tháng cao điểm do người dùng chọn (hết đợt ghi 0), nhắc nhập "
+kiem("in luôn ngưỡng ăn đêm của công nhật (TRÊN 3 giờ — ghi rõ là quyết định 08/12/2026, quy chế ghi từ 4 giờ), Tháng cao điểm do người dùng chọn (hết đợt ghi 0), nhắc nhập "
      "Ngày sản xuất; KHÔNG còn nhắc đơn giá +5% / tích thâm niên (người dùng tự cài — xác nhận 01/12/2026)",
-     "từ 4 giờ" in o and "Tháng cao điểm" in o and "ghi 0" in o and "Ngày sản xuất" in o and "5%" not in o
+     "công nhật TRÊN 3 giờ (chủ xưởng quyết định 08/12/2026" in o and "Tháng cao điểm" in o and "ghi 0" in o and "Ngày sản xuất" in o and "5%" not in o
      and "Tính thưởng thâm niên" not in o, o[-500:])
 
 print("\n-- kiem sua=1: ghi số của quy chế vào SX Settings --")
@@ -182,8 +182,8 @@ D = date
 def phieu(**kw):
     d = dict(name="PLC-T", employee="HR-EMP-7", department="Xưởng - HGC", ngay="2026-11-20", luongcoban=6_500_000,
              ngaysanxuat=25, baohiem=0, hotro=0, thuongkhac=0, ancatoi=0, tinhthuongthamnien=0, bangghiloiphat=[],
-             chamcong=[dict(ngaycc=D(2026, 11, 2), congngay=1, themgio=3.5), dict(ngaycc=D(2026, 11, 3), congngay=1,
-                                                                                 themgio=4)])
+             chamcong=[dict(ngaycc=D(2026, 11, 2), congngay=1, themgio=3), dict(ngaycc=D(2026, 11, 3), congngay=1,
+                                                                               themgio=3.5)])
     d.update(kw)
     return F.Document("SalaryDay", d)
 
@@ -196,18 +196,28 @@ p = phieu()
 SD.tinh_lai(p, QCTS)
 j = phieu()
 SD.tinh_lai(j, SD.tham_so_js())
-kiem("quy chế: làm thêm 3,5 giờ KHÔNG có ăn tối, 4 giờ có → 2 ăn trưa × 30.000 + 1 ăn tối × 15.000 = 75.000",
-     p.get("anca") == 75_000, str(p.get("anca")))
-kiem("… Client Script cũ (chế độ JS — chỉ để kiểm port): trên 3 giờ → cả 3,5 giờ cũng có: 2 × 20.000 + 2 × 10.000",
-     j.get("anca") == 60_000, str(j.get("anca")))
+kiem("ăn đêm khi làm thêm TRÊN 3 giờ (chủ xưởng quyết định 08/12/2026): 3 giờ đúng CHƯA có, 3,5 giờ có → 2 ăn trưa × "
+     "30.000 + 1 ăn đêm × 15.000 = 75.000", p.get("anca") == 75_000, str(p.get("anca")))
+kiem("… Client Script cũ (chế độ JS — chỉ để kiểm port): cùng quy tắc giờ, mức tiền cũ: 2 × 20.000 + 1 × 10.000",
+     j.get("anca") == 50_000, str(j.get("anca")))
+p4 = phieu(chamcong=[dict(ngaycc=D(2026, 11, 2), congngay=1, themgio=4), dict(ngaycc=D(2026, 11, 3), congngay=0.5,
+                                                                             themgio=3.25)])
+SD.tinh_lai(p4, QCTS)
+kiem("… 4 giờ vẫn có như trước; nửa công mà làm thêm 3,25 giờ: không ăn trưa nhưng CÓ ăn đêm → 30.000 + 2 × 15.000",
+     p4.get("anca") == 60_000, str(p4.get("anca")))
+pt = phieu(ancatoi=1)
+SD.tinh_lai(pt, QCTS)
+kiem("… phiếu tích 'Ăn ca tối tại công ty' → không tính ăn đêm ngày nào: 2 × 30.000", pt.get("anca") == 60_000,
+     str(pt.get("anca")))
 tn = SD.tien_tung_ngay(phieu(), QCTS)
-kiem("tiền từng ngày (lịch công nhân) cùng quy tắc: 02/11 (3,5 giờ) ăn 30.000, 03/11 (4 giờ) ăn 45.000; trả ngưỡng 4 giờ "
-     "cho dòng 'cách ước tính'", [x["an"] for x in tn["ngay"]] == [30_000, 45_000] and tn["gio_an_dem"] == 4,
+kiem("tiền từng ngày (lịch công nhân) cùng quy tắc: 02/11 (3 giờ) ăn 30.000, 03/11 (3,5 giờ) ăn 45.000; trả ngưỡng 3 giờ "
+     "cho dòng 'cách ước tính'", [x["an"] for x in tn["ngay"]] == [30_000, 45_000] and tn["gio_an_dem"] == 3,
      str([x["an"] for x in tn["ngay"]]))
-kiem("không có SX Settings → mặc định = quy chế: 30.000 / 15.000 / ≥ 4 giờ",
-     (SD.FALLBACK["AN_CA"], SD.FALLBACK["AN_DEM"], SD.FALLBACK["GIO_AN_DEM"]) == (30000, 15000, 4)
-     and SD.co_an_dem(4, SD.FALLBACK) and not SD.co_an_dem(3.5, SD.FALLBACK)
-     and SD.co_an_dem(3.5, SD.tham_so_js()) and not SD.co_an_dem(3, SD.tham_so_js()))
+kiem("không có SX Settings → mặc định: 30.000 / 15.000 / TRÊN 3 giờ (3 không, 3,01 có, 3,5 có, 4 có; 0 và 2,99 không)",
+     (SD.FALLBACK["AN_CA"], SD.FALLBACK["AN_DEM"], SD.FALLBACK["GIO_AN_DEM"]) == (30000, 15000, 3)
+     and [SD.co_an_dem(g, SD.FALLBACK) for g in (0, 2.99, 3, 3.01, 3.5, 4)] == [False, False, False, True, True, True]
+     and SD.co_an_dem(3.5, SD.tham_so_js()) and not SD.co_an_dem(3, SD.tham_so_js())
+     and SD.co_an_dem(3.5, {}) and not SD.co_an_dem(3, {}))
 
 print("\n-- chuyên cần công nhật theo quy chế §2 (chủ xưởng xác nhận 01/12/2026) --")
 import calendar as _cal  # noqa: E402

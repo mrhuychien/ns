@@ -25,8 +25,10 @@ vẫn so theo quy tắc của JS (chỉ 1/1) để không lẫn hai chuyện.
 
 ═══ QUY CHẾ LƯƠNG 09/TB-HGC (02/11/2026, áp dụng từ 01/11/2026) — ns/quy_che.py đối chiếu từng mục ═══
 Client Script gõ cứng ăn ca 20.000 / ăn đêm 10.000 và "làm thêm TRÊN 3 giờ có ăn đêm" (quy chế cũ). Quy chế mới: ăn trưa
-30.000, ăn tối 15.000 (§5), ăn tối khi làm thêm TỪ 4 GIỜ trở lên (§6). Máy chủ: tiền ăn đọc SX Settings (thiếu thì
-FALLBACK = số của quy chế), ngưỡng ăn tối GIO_AN_DEM = 4 (so ≥). Chuyên cần §2 "nghỉ 01 ngày vào chủ nhật … vẫn được
+30.000, ăn tối 15.000 (§5); §6 ghi ăn tối khi làm thêm "từ 4 giờ trở lên". Máy chủ: tiền ăn đọc SX Settings (thiếu thì
+FALLBACK = số của quy chế). NGƯỠNG ĂN ĐÊM — chủ xưởng quyết định 08/12/2026: "Làm thêm trên 3h thì có ăn đêm, mức
+15.000" → GIO_AN_DEM = 3, so LỚN HƠN (3 giờ đúng: chưa có; 3,5 giờ: có) — tức giữ quy tắc giờ của Client Script cũ, chỉ
+đổi mức tiền theo quy chế. (01/12 → 08/12/2026 máy chủ từng tính "từ 4 giờ" theo chữ của §6.) Chuyên cần §2 "nghỉ 01 ngày vào chủ nhật … vẫn được
 thưởng chuyên cần" (chủ xưởng xác nhận 01/12/2026): xưởng chạy cả tháng (ngày SX > 29) mà chỉ nghỉ 1 ngày Chủ nhật / ngày
 tính như Chủ nhật, ngày thường đủ → 300.000 cả tháng cao điểm (JS: 200.000) — cùng quy tắc lương khoán (sx D246). Số +
 quy tắc của JS giữ ở JS — chỉ để kiểm port (doi_chieu, scripts/test-p1.py chạy máy chủ ở chế độ JS: tham_so_js()).
@@ -53,15 +55,15 @@ FALLBACK = {
     "THANG_CAO_DIEM": "11,12,1",
     # Không có trong JS (JS gõ cứng mùng 1/1) — danh sách chung với lương khoán, xem docstring đầu tệp
     "NGAY_NHU_CHU_NHAT": "01/01, 27/07, 24/11",
-    "GIO_AN_DEM": 4,         # §6 "từ 4 giờ trở lên" — làm thêm ≥ 4 giờ trong ngày thì có ăn tối
+    "GIO_AN_DEM": 3,         # 08/12/2026 (chủ xưởng): làm thêm TRÊN 3 giờ trong ngày thì có ăn đêm — co_an_dem so >
 }
 # Số + quy tắc GÕ CỨNG trong Client Script `SalaryDay` (trước quy chế 09/TB-HGC) — CHỈ để kiểm port (doi_chieu,
 # scripts/test-p1.py so với chính JS của site). Lương thật tính theo tham_so().
 JS = dict(FALLBACK, AN_CA=20000, AN_DEM=10000,
           NGAY_NHU_CHU_NHAT="01/01",          # ngoài Chủ nhật chỉ có mùng 1/1
-          GIO_AN_DEM=3, AN_DEM_JS=1,          # ăn đêm khi làm thêm TRÊN 3 giờ (so >, không phải ≥)
+          GIO_AN_DEM=3,                       # ăn đêm khi làm thêm TRÊN 3 giờ — từ 08/12/2026 máy chủ cũng vậy
           CHUYEN_CAN_JS=1)                    # nghỉ 1 Chủ nhật khi xưởng chạy cả tháng → 200.000 (không tha)
-CO_JS = ("AN_DEM_JS", "CHUYEN_CAN_JS")       # cờ chế độ JS — không phải tham số
+CO_JS = ("CHUYEN_CAN_JS",)                   # cờ chế độ JS — không phải tham số
 JS_NGAY_LE = JS["NGAY_NHU_CHU_NHAT"]
 CHU = ("THANG_CAO_DIEM", "NGAY_NHU_CHU_NHAT")      # tham số dạng chữ (không ép số)
 MAP_SX = {
@@ -86,7 +88,7 @@ FIELD_THAM_NIEN = ["thuongthamnien", "tongtien", "luongthucnhan"]
 
 def tham_so():
     """Đọc SX Settings qua sx.utils.get_settings(); thiếu app sx / thiếu field → FALLBACK (số của quy chế 09/TB-HGC).
-    Ngưỡng ăn tối GIO_AN_DEM không có ô ở SX Settings → luôn theo quy chế (≥ 4 giờ)."""
+    Ngưỡng ăn đêm GIO_AN_DEM không có ô ở SX Settings → luôn là số trong FALLBACK (trên 3 giờ)."""
     out = dict(FALLBACK)
     try:
         from sx.utils import get_settings  # type: ignore
@@ -111,10 +113,10 @@ def tham_so_js():
 
 
 def co_an_dem(them, ts):
-    """Làm thêm `them` giờ trong ngày thì có ăn tối không. Quy chế §6: TỪ GIO_AN_DEM (4) giờ trở lên. Chế độ JS
-    (tham_so_js, AN_DEM_JS): TRÊN 3 giờ — 3,5 giờ có ăn đêm theo JS, không có theo quy chế."""
+    """Làm thêm `them` giờ trong ngày thì có ăn đêm không: TRÊN GIO_AN_DEM (3) giờ — 3 giờ đúng chưa có, 3,5 giờ có
+    (chủ xưởng quyết định 08/12/2026; trùng quy tắc của Client Script cũ)."""
     gio = flt(ts.get("GIO_AN_DEM") or FALLBACK["GIO_AN_DEM"])
-    return them > gio if cint(ts.get("AN_DEM_JS")) else them >= gio
+    return flt(them) > gio
 
 
 def _doc_ngay_le_ns(chuoi):
@@ -178,7 +180,7 @@ def la_ngay_nhu_chu_nhat(dd, ngay_le):
 
 
 def _quy_tac_an_dem(ts):
-    return f"{'>' if cint(ts.get('AN_DEM_JS')) else '≥'} {flt(ts.get('GIO_AN_DEM') or FALLBACK['GIO_AN_DEM']):g} giờ"
+    return f"> {flt(ts.get('GIO_AN_DEM') or FALLBACK['GIO_AN_DEM']):g} giờ"
 
 
 def tham_so_khac_js(ts=None):
@@ -272,7 +274,7 @@ def tinh_lai(doc, ts=None):
         lamthemgio += them
         if cong == 1:
             anchinh += 1
-        if co_an_dem(them, ts):      # quy chế §6: làm thêm từ 4 giờ (JS cũ: trên 3 giờ)
+        if co_an_dem(them, ts):      # làm thêm TRÊN 3 giờ (08/12/2026)
             anthem += 1
     tienphat = 0.0
     for p in phat:

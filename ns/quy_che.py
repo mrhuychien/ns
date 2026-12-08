@@ -27,7 +27,7 @@ QUY_CHE = "09/TB-HGC ngày 02/11/2026 (áp dụng từ 01/11/2026)"
 # (khoá ns.salaryday, ô SX Settings, khoá cấu hình lương khoán của sx, nhãn, số của quy chế, mục)
 THAM_SO = (
     ("AN_CA", "tien_an_ca", "an_ca", "Ăn trưa / ngày", 30000, "§5"),
-    ("AN_DEM", "tien_an_dem", "an_dem", "Ăn tối / ngày (làm thêm từ 4 giờ)", 15000, "§5, §6"),
+    ("AN_DEM", "tien_an_dem", "an_dem", "Ăn tối / ngày (làm thêm trên 3 giờ)", 15000, "§5, §6"),
     ("HE_SO_LE", "he_so_ngay_le", "he_so_le", "Hệ số làm Chủ nhật, làm thêm giờ (+20%)", 1.2, "§6"),
     ("CC_DAT", "chuyen_can_dat", "cc_dat", "Chuyên cần: đủ 26 ngày / xưởng chạy < 26 ngày mà đi đủ", 200000, "§2"),
     ("CC_DU", "chuyen_can_du", "cc_du", "Chuyên cần: xưởng chạy cả tháng, đi đủ 100%", 300000, "§2"),
@@ -124,8 +124,8 @@ def kiem(sua=0, in_bang=True):
                   f"{(_so(d['khoa'], d['sx_settings']) if d['co_o'] else '(không có)'):>12s} "
                   f"{_so(d['khoa'], d['cong_nhat']):>11s} {(_so(d['khoa'], d['khoan']) if cf else '—'):>11s}  "
                   f"{'người dùng chọn' if d['nguoi_chon'] else '✓' if d['dung'] else '✗ LỆCH'}")
-        print(f"§6     Ăn tối khi làm thêm trong ngày: công nhật từ {gio:g} giờ trở lên (quy chế) · khoán: QC chấm "
-              f"\"ăn đêm\" trên bảng vào hộp (không theo giờ)")
+        print(f"§6     Ăn đêm khi làm thêm trong ngày: công nhật TRÊN {gio:g} giờ (chủ xưởng quyết định 08/12/2026 — "
+              f"quy chế ghi \"từ 4 giờ\") · khoán: QC chấm \"ăn đêm\" trên bảng vào hộp (không theo giờ)")
         if s is None:
             print("Site không có app sx (SX Settings): công nhật dùng số của quy chế gõ trong code (ns.salaryday).")
         if da_sua:
