@@ -265,26 +265,31 @@ dùng mấy lần, **🔄 Đổi link** khi gửi nhầm người. Mất thẻ /
 sửa / vừa duyệt phiếu thì công nhân đang mở trang vẫn thấy số cũ — chuyển tháng qua lại cũng không đổi — mà trên điện
 thoại (nhất là mở từ biểu tượng ngoài màn hình chính, không có thanh địa chỉ) ít ai biết cách tải lại trang.
 
-**Làm gì:** hàng riêng ngay dưới ô chọn tháng, TRÊN phiếu: bên trái dòng nhỏ "Đã nạp lúc HH:MM", bên phải nút
-**🔄 Nạp dữ liệu** (cao ≥ 44px). Bấm → `napLai()` trong `public/ns/cong_nhan.js`:
+**Làm gì:** nút **🔄 Nạp dữ liệu** (cao ≥ 44px) nằm **cạnh tên công nhân**, bên phải, trên ô chọn tháng; ngay dưới
+nút, cuối dòng mã NV · bộ phận, là dòng nhỏ "Đã nạp HH:MM". *(Bản đầu trong ngày đặt nút ở hàng riêng dưới ô chọn
+tháng; cùng ngày có yêu cầu "chuyển nút nạp dữ liệu lên cạnh tên công nhân" → `.ns-cn-chao-1` = tên | nút,
+`.ns-cn-chao-2` = mã NV | giờ nạp. Tên dài thì tên xuống dòng, nút giữ nguyên cỡ; dòng giờ nạp viết ngắn để ghi vào
+không làm dòng mã NV xuống dòng — bấm xong màn không giật.)* Bấm → `napLai()` trong `public/ns/cong_nhan.js`:
 
 - hỏi lại máy chủ **cả** `ns.api.cong_nhan.cac_thang` (tháng mới xuất hiện, "Tạm tính" vừa thành đã duyệt, tháng bị
   rút) **lẫn** `ns.api.cong_nhan.phieu` của tháng đang xem; xoá số đã giữ của MỌI tháng (sang tháng khác cũng là số mới);
 - **giữ nguyên tháng đang xem**; tháng đó không còn trên máy chủ thì về tháng mới nhất và sửa luôn `#yyyy-mm` trên địa chỉ;
 - nút tắt, ghi "Đang nạp…" tới khi phiếu vẽ xong (bấm liên tiếp chỉ gọi một lượt);
 - danh sách tháng lỗi (mất mạng, máy chủ bận) → báo đỏ "Chưa nạp được dữ liệu mới: <lý do>", **phiếu đang hiện giữ
-  nguyên**, nút bật lại; danh sách về mà phiếu lỗi → ô phiếu ghi lỗi, dòng "Đã nạp lúc" bị xoá (chưa nạp trọn);
+  nguyên**, nút bật lại; danh sách về mà phiếu lỗi → ô phiếu ghi lỗi, dòng "Đã nạp …" bị xoá (chưa nạp trọn);
 - lượt tải phiếu cũ còn dở mà về SAU lượt nạp thì bỏ (`st.dot` đếm lượt) — không đè số mới, không lọt vào bộ nhớ;
 - HR quét thẻ xem thay (`?the=`) bấm nút vẫn hỏi đúng chủ thẻ (`thamSo()`).
 
 Nút cũng có ở màn **"Chưa có phiếu lương nào"** (chờ phòng lương lập phiếu rồi bấm) và ở màn **báo lỗi lúc mở trang**
-(trước đây mở đúng lúc rớt mạng thì chỉ còn cách tải lại cả trang). Không thêm API, không đổi quyền: vẫn hai method
+(trước đây mở đúng lúc rớt mạng thì chỉ còn cách tải lại cả trang) — hai màn này không có tên công nhân nên nút đứng
+hàng riêng, giữa màn (`hangNap()`). Không thêm API, không đổi quyền: vẫn hai method
 cũ, máy chủ tự suy nhân viên từ phiên đăng nhập.
 
-Build trang công nhân **ns-cn8** (`cong_nhan.js` ↔ `www/phieuluong.py`). Deploy: `git pull` → `bench restart`.
-Test: `scripts/test-giaodien.mjs` mục *công nhân: nút "Nạp dữ liệu"* (25 kiểm, có ảnh `cn-nap-truoc` / `cn-nap-sau`) +
-2 kiểm ở mục HR quét thẻ và màn chưa có phiếu; `scripts/server-thu.py` thêm `/__test/sua` (sửa ô số của một bản ghi để
-giả "phòng lương vừa sửa"). Đột biến 28/28.
+Build trang công nhân **ns-cn9** (`cong_nhan.js` ↔ `www/phieuluong.py`). Deploy: `git pull` → `bench restart`.
+Test: `scripts/test-giaodien.mjs` mục *công nhân: nút "Nạp dữ liệu"* (29 kiểm, có ảnh `cn-nap-truoc` / `cn-nap-sau`;
+vị trí đo bằng toạ độ: cùng hàng và bên phải CHỮ của tên, trên ô chọn tháng, tên dài không bóp / đẩy nút, ghi giờ nạp
+không xô màn) + 2 kiểm ở mục HR quét thẻ và màn chưa có phiếu; `scripts/server-thu.py` thêm `/__test/sua` (sửa ô số của
+một bản ghi để giả "phòng lương vừa sửa"). Đột biến 28/28 (hành vi nạp) + 10/10 (vị trí cạnh tên).
 
 ### Người ĐÃ CÓ tài khoản phần mềm: gắn đúng tài khoản đó (05/12/2026)
 

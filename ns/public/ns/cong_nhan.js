@@ -6,7 +6,7 @@
 //
 // Chọn tháng: ‹ › hoặc danh sách; tháng đang xem ghi lên địa chỉ (#2026-10) để tải lại / gửi link vẫn đúng tháng.
 //
-// Nút "Nạp dữ liệu" (08/12/2026): trang giữ phiếu đã tải trong bộ nhớ (st.cache) nên phòng lương vừa sửa / vừa duyệt
+// Nút "Nạp dữ liệu" (08/12/2026; cùng ngày chuyển lên CẠNH TÊN công nhân): trang giữ phiếu đã tải trong bộ nhớ (st.cache) nên phòng lương vừa sửa / vừa duyệt
 // thì công nhân không thấy nếu không tải lại cả trang — mà trên điện thoại (nhất là mở từ màn hình chính) không ai
 // biết kéo để tải lại. Nút hỏi lại máy chủ CẢ danh sách tháng (có thể vừa có tháng mới, "Tạm tính" vừa thành đã duyệt)
 // lẫn phiếu của tháng đang xem, GIỮ nguyên tháng đang xem; lỗi mạng thì báo và để nguyên số đang hiện.
@@ -17,7 +17,7 @@ import { call } from './lib/api.js';
 import { escapeHtml as esc, formatNumber } from './lib/format.js';
 import { phieuLuongHtml } from './components/phieu_luong.js';
 
-const BUILD = 'ns-cn8'; // PHẢI khớp SHELL_BUILD trong www/phieuluong.py
+const BUILD = 'ns-cn9'; // PHẢI khớp SHELL_BUILD trong www/phieuluong.py
 const CTX = window.NS_CONTEXT || {};
 window.NS_CN = { build: BUILD };
 console.log(`[NS] cong_nhan build=${BUILD}`);
@@ -99,14 +99,15 @@ function veKhung() {
     const x = st.thang[st.i];
     view.innerHTML = `
         ${thanhXemThay()}
-        <div class="ns-cn-chao"><div class="ns-cn-ten">${esc(CTX.employeeName || '')}</div>
-            <div class="ns-cn-phu">${esc(CTX.employee || '')}${CTX.department ? ` · ${esc(CTX.department)}` : ''}</div></div>
+        <div class="ns-cn-chao">
+            <div class="ns-cn-chao-1"><div class="ns-cn-ten">${esc(CTX.employeeName || '')}</div>${nutNap()}</div>
+            <div class="ns-cn-chao-2"><div class="ns-cn-phu">${esc(CTX.employee || '')}${CTX.department ? ` · ${esc(CTX.department)}` : ''}</div>${lucNap()}</div>
+        </div>
         <div class="ns-cn-thang">
             <button class="ns-icon-btn ns-cn-lui" id="cn-lui" aria-label="Tháng trước" ${st.i >= st.thang.length - 1 ? 'disabled' : ''}>‹</button>
             <select class="ns-input ns-cn-chon" id="cn-chon" aria-label="Chọn tháng">${st.thang.map((t, i) => `<option value="${i}" ${i === st.i ? 'selected' : ''}>${t.tam_tinh ? `Tạm tính T${t.thang}/${t.nam}` : `Tháng ${t.thang}/${t.nam}`}</option>`).join('')}</select>
             <button class="ns-icon-btn ns-cn-toi" id="cn-toi" aria-label="Tháng sau" ${st.i <= 0 ? 'disabled' : ''}>›</button>
         </div>
-        ${hangNap()}
         <div id="cn-phieu" class="ns-card ns-cn-phieu" aria-live="polite"><div class="ns-skeleton" style="height:220px"></div></div>
         <div class="ns-cn-chan">Thắc mắc về lương: liên hệ phòng nhân sự. ${st.info && st.info.xem_nhap
         ? 'Phiếu chưa duyệt ghi “Tạm tính” — số còn có thể thay đổi.' : 'Phiếu chỉ hiện sau khi phòng lương duyệt.'}${khoanTu(st.info)}</div>`;
@@ -118,10 +119,19 @@ function veKhung() {
     return taiPhieu(x);
 }
 
-/** Hàng nút "Nạp dữ liệu" + giờ nạp gần nhất (để biết đã nạp xong dù số không đổi). */
+/** Nút "Nạp dữ liệu" — ở khung chính nằm CẠNH TÊN công nhân (yêu cầu 08/12/2026: thấy ngay, không lẫn với ô chọn tháng). */
+function nutNap() {
+    return `<button class="ns-btn ns-cn-nap-nut" id="cn-nap" ${st.dangNap ? 'disabled' : ''}>${st.dangNap ? 'Đang nạp…' : NUT_NAP}</button>`;
+}
+
+/** Giờ nạp gần nhất (để biết đã nạp xong dù số không đổi) — ở khung chính nằm cuối dòng mã NV, ngay dưới nút. */
+function lucNap() {
+    return `<span class="ns-cn-nap-luc" id="cn-nap-luc" aria-live="polite">${esc(st.napLuc)}</span>`;
+}
+
+/** Hàng nút + giờ nạp đứng riêng — cho màn không có tên công nhân (chưa có phiếu nào, lỗi lúc mở trang). */
 function hangNap() {
-    return `<div class="ns-cn-nap"><span class="ns-cn-nap-luc" id="cn-nap-luc" aria-live="polite">${esc(st.napLuc)}</span>
-        <button class="ns-btn ns-cn-nap-nut" id="cn-nap" ${st.dangNap ? 'disabled' : ''}>${st.dangNap ? 'Đang nạp…' : NUT_NAP}</button></div>`;
+    return `<div class="ns-cn-nap">${lucNap()}${nutNap()}</div>`;
 }
 
 function ganNap() {
@@ -168,7 +178,7 @@ async function napLai() {
     if (st.thang[st.i] && khoa(st.thang[st.i]) !== dang) history.replaceState(null, '', `${location.pathname}${location.search}#${khoa(st.thang[st.i])}`);
     if (ok !== false) {          // false = phiếu tháng đang xem tải lỗi (ô phiếu đã ghi lỗi): chưa nạp trọn
         const g = new Date();
-        st.napLuc = `Đã nạp lúc ${String(g.getHours()).padStart(2, '0')}:${String(g.getMinutes()).padStart(2, '0')}`;
+        st.napLuc = `Đã nạp ${String(g.getHours()).padStart(2, '0')}:${String(g.getMinutes()).padStart(2, '0')}`;
     }
     veNap();
 }

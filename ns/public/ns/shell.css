@@ -333,13 +333,19 @@ button.ns-pl-lich-o.ns-pl-lich-canh { background: #fffbeb; border-color: #fcd34d
 .ns-cn { padding-bottom: 1.5rem; }
 .ns-cn-main { max-width: 640px; }
 .ns-cn-chao { margin: .25rem 0 .75rem; }
+/* hàng 1: tên | nút Nạp dữ liệu · hàng 2: mã NV, bộ phận | giờ nạp gần nhất. Tên dài thì xuống dòng, nút giữ nguyên cỡ */
+.ns-cn-chao-1 { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.ns-cn-chao-1 .ns-cn-ten { min-width: 0; overflow-wrap: anywhere; }
+.ns-cn-chao-2 { display: flex; align-items: baseline; justify-content: space-between; gap: .5rem; margin-top: .15rem; }
+.ns-cn-chao-2 .ns-cn-phu { min-width: 0; }
+.ns-cn-chao-2 .ns-cn-nap-luc { flex: none; white-space: nowrap; }
 .ns-cn-ten { font-size: 1.2rem; font-weight: 800; letter-spacing: -.01em; }
 .ns-cn-phu { font-size: .8rem; color: var(--ns-text-2); }
 .ns-cn-thang { display: grid; grid-template-columns: 48px 1fr 48px; gap: .4rem; align-items: center; margin-bottom: .75rem; }
 .ns-cn-thang .ns-icon-btn { width: 48px; height: 48px; font-size: 1.5rem; font-weight: 700; background: var(--ns-surface); border: 1px solid var(--ns-border); }
 .ns-cn-thang .ns-icon-btn:disabled { opacity: .35; cursor: default; }
 .ns-app select.ns-input.ns-cn-chon { min-height: 48px; font-size: 1rem; font-weight: 700; text-align: center; }
-/* Nút Nạp dữ liệu (08/12/2026): hàng riêng dưới ô chọn tháng — nút bên phải (ngón cái), giờ nạp gần nhất bên trái */
+/* Nút Nạp dữ liệu (08/12/2026): khung chính đặt cạnh tên (.ns-cn-chao-1); hàng riêng .ns-cn-nap chỉ còn ở màn rỗng / màn lỗi */
 .ns-cn-nap { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-bottom: .75rem; }
 .ns-cn-nap-luc { font-size: .78rem; color: var(--ns-text-3); min-width: 0; }
 .ns-cn-nap-nut { min-height: 44px; padding: .5rem 1rem; flex: none; }

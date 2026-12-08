@@ -101,8 +101,8 @@ try {
         const { ctx, p } = await moTrang('an@x');
         await p.goto(`${GOCURL}/phieuluong`, { waitUntil: 'domcontentloaded' });
         await p.waitForSelector('#cn-phieu .ns-pl');
-        kiem('chào đúng người: tên + mã NV + bộ phận', gon(await p.textContent('.ns-cn-chao'))
-            === 'Nguyễn Thị An HR-EMP-00001 · Công khoán - HGC', gon(await p.textContent('.ns-cn-chao')));
+        kiem('chào đúng người: tên + mã NV + bộ phận', gon(await p.textContent('.ns-cn-ten')) === 'Nguyễn Thị An'
+            && gon(await p.textContent('.ns-cn-phu')) === 'HR-EMP-00001 · Công khoán - HGC', gon(await p.textContent('.ns-cn-chao')));
         const opts = await p.$$eval('#cn-chon option', (o) => o.map((x) => x.textContent));
         kiem('công nhân thấy cả tháng TẠM TÍNH (T12 nháp), mới nhất trước; phiếu khoán T10 (chạy thử, trước 11/2026) KHÔNG có',
             JSON.stringify(opts) === JSON.stringify(['Tạm tính T12/2026', 'Tháng 11/2026']), JSON.stringify(opts));
@@ -263,12 +263,31 @@ try {
         await p.goto(`${GOCURL}/phieuluong`, { waitUntil: 'domcontentloaded' });
         await p.waitForSelector('#cn-phieu .ns-pl');
         await p.evaluate(() => { window.__chuaTaiLai = 1; });
-        const nut = await p.$eval('#cn-nap', (b) => { const r = b.getBoundingClientRect(); return { chu: b.textContent.trim(), cao: r.height, phai: r.right, tat: b.disabled,
-            truocPhieu: !!(b.compareDocumentPosition(document.querySelector('#cn-phieu')) & Node.DOCUMENT_POSITION_FOLLOWING) }; });
-        kiem('có nút tên "Nạp dữ liệu", nằm TRÊN phiếu (không phải cuộn hết phiếu mới thấy), cao ≥ 44px cho ngón tay',
-            nut.chu === '🔄 Nạp dữ liệu' && nut.cao >= 44 && nut.truocPhieu && !nut.tat && nut.phai <= 360, JSON.stringify(nut));
+        const viTri = () => p.evaluate(() => {
+            const o = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return { t: r.top, b: r.bottom, l: r.left, r: r.right, h: r.height }; };
+            const ten = document.querySelector('.ns-cn-ten');
+            const chu = document.createRange(); chu.selectNodeContents(ten);       // mép CHỮ của tên, không phải mép hộp
+            const b = document.querySelector('#cn-nap');
+            return { chu: b.textContent.trim(), tat: b.disabled, nut: o('#cn-nap'), ten: o('.ns-cn-ten'), tenChu: chu.getBoundingClientRect().right,
+                phu: o('.ns-cn-phu'), luc: o('#cn-nap-luc'), chon: o('#cn-chon'), rong: window.innerWidth,
+                soNut: document.querySelectorAll('#cn-nap').length, hangRieng: !!document.querySelector('.ns-cn-nap') };
+        });
+        const nut = await viTri();
+        kiem('có nút tên "Nạp dữ liệu" (đúng một nút), cao ≥ 44px cho ngón tay, không tràn màn 360px',
+            nut.chu === '🔄 Nạp dữ liệu' && nut.soNut === 1 && nut.nut.h >= 44 && !nut.tat && nut.nut.r <= 360 && nut.nut.l >= 0, JSON.stringify(nut));
+        kiem('nút nằm CẠNH TÊN công nhân: cùng hàng với tên, bên phải chữ tên (không đè), TRÊN ô chọn tháng — không còn hàng riêng dưới ô chọn tháng',
+            nut.nut.t < nut.ten.b && nut.nut.b > nut.ten.t && nut.nut.l >= nut.tenChu && nut.nut.b <= nut.chon.t && nut.nut.r > nut.rong / 2
+            && !nut.hangRieng, JSON.stringify(nut));
         kiem('… chưa nạp lần nào thì chưa ghi giờ nạp; trang vẫn vừa màn 360px', gon(await p.textContent('#cn-nap-luc')) === '' && (await tranNgang(p)) <= 0);
         await chup(p, 'cn-nap-truoc');
+        // Tên dài (ảnh thật: "Nguyễn Hoàng Phương Thảo Nguyên"): tên xuống dòng, nút giữ nguyên cỡ và vẫn nằm trọn trong màn
+        const tenThat = await p.textContent('.ns-cn-ten');
+        await p.evaluate(() => { document.querySelector('.ns-cn-ten').textContent = 'Nguyễn Hoàng Phương Thảo Nguyên'; });
+        const dai = await viTri();
+        kiem('tên dài: tên xuống dòng chứ không đẩy nút ra ngoài / bóp nút — nút vẫn đủ rộng, trọn trong màn, không đè chữ tên, không kéo ngang',
+            dai.ten.h > nut.ten.h && Math.abs((dai.nut.r - dai.nut.l) - (nut.nut.r - nut.nut.l)) < 1 && dai.nut.r <= 360 && dai.nut.l >= dai.tenChu
+            && dai.nut.h >= 44 && (await tranNgang(p)) <= 0, JSON.stringify(dai));
+        await p.evaluate((t) => { document.querySelector('.ns-cn-ten').textContent = t; }, tenThat);
 
         // Phòng lương sửa phiếu SAU khi công nhân đã mở trang
         await sua(T12, 'luong_thuc_nhan=1234000&tong_tien=1234000');
@@ -289,8 +308,14 @@ try {
             g.length === 2 && g[0].method === 'ns.api.cong_nhan.cac_thang' && g[1].method === 'ns.api.cong_nhan.phieu'
             && g[1].args.thang === 12 && g[1].args.nam === 2026 && g.every((x) => !('employee' in x.args) && x.csrf === 'csrf-test'), JSON.stringify(g));
         const luc = gon(await p.textContent('#cn-nap-luc'));
-        kiem('… ghi "Đã nạp lúc HH:MM" để biết đã nạp xong dù số không đổi', /^Đã nạp lúc \d{2}:\d{2}$/.test(luc), luc);
+        kiem('… ghi "Đã nạp HH:MM" để biết đã nạp xong dù số không đổi', /^Đã nạp \d{2}:\d{2}$/.test(luc), luc);
         kiem('… vẫn đứng ở tháng 12 (tạm tính), trang vẫn vừa màn', (await chonDang()) === 'Tạm tính T12/2026' && (await tranNgang(p)) <= 0);
+        const sau = await viTri();
+        kiem('… giờ nạp nằm ngay DƯỚI nút, cùng hàng với dòng mã NV và ở bên phải nó (không đè chữ, không làm xô nút)',
+            sau.luc.t >= sau.nut.b - 1 && sau.luc.t < sau.phu.b && sau.luc.b > sau.phu.t && sau.luc.l >= sau.phu.r - 1 && sau.luc.r <= 360
+            && Math.abs(sau.nut.t - nut.nut.t) < 1 && sau.luc.b <= sau.chon.t, JSON.stringify(sau));
+        kiem('… ghi giờ nạp KHÔNG làm dòng mã NV xuống dòng / đẩy ô chọn tháng xuống (bấm xong màn không giật)',
+            Math.abs(sau.phu.h - nut.phu.h) < 1 && Math.abs(sau.chon.t - nut.chon.t) < 1, JSON.stringify([nut.phu, sau.phu, nut.chon.t, sau.chon.t]));
         await chup(p, 'cn-nap-sau');
 
         // Phòng lương DUYỆT phiếu: nhãn "Tạm tính" trên danh sách tháng cũng phải đổi (danh sách tháng được hỏi lại)
@@ -354,7 +379,7 @@ try {
         kiem('đang nạp (mạng chậm): nút tắt, ghi "Đang nạp…"; bấm thêm mấy lần cũng chỉ hỏi máy chủ MỘT lượt',
             dang[0] === true && dang[1] === 'Đang nạp…' && g.filter((x) => x.method.endsWith('cac_thang')).length === 1, JSON.stringify([dang, g.length]));
         kiem('… nút còn tắt tới khi PHIẾU vẽ xong (không bật lại lúc mới có danh sách tháng); bật lại là phiếu đã có + có giờ nạp',
-            giua[0] === true && giua[1] === 'Đang nạp…' && xong.phieu && xong.luc.startsWith('Đã nạp lúc'), JSON.stringify([giua, xong]));
+            giua[0] === true && giua[1] === 'Đang nạp…' && xong.phieu && xong.luc.startsWith('Đã nạp'), JSON.stringify([giua, xong]));
         await p.unroute('**/api/method/ns.api.cong_nhan.cac_thang', cham);
         await p.unroute('**/api/method/ns.api.cong_nhan.phieu', cham);
 
@@ -379,15 +404,15 @@ try {
         await p.waitForFunction(() => document.querySelector('#cn-phieu').textContent.replace(/\s+/g, ' ').includes('1.600.000 đ'));
         kiem('… mạng lại được: bấm lần nữa ra số mới 1.600.000 đ', true);
 
-        // Danh sách tháng nạp được nhưng PHIẾU tháng đang xem lỗi → ô phiếu ghi lỗi, không ghi "Đã nạp lúc"
+        // Danh sách tháng nạp được nhưng PHIẾU tháng đang xem lỗi → ô phiếu ghi lỗi, không ghi "Đã nạp"
         await p.route('**/api/method/ns.api.cong_nhan.phieu', loi);
         await napXong();
-        kiem('danh sách tháng nạp được mà phiếu tháng đang xem lỗi → ô phiếu ghi lỗi, dòng "Đã nạp lúc" bị XOÁ (chưa nạp trọn), nút bật lại',
+        kiem('danh sách tháng nạp được mà phiếu tháng đang xem lỗi → ô phiếu ghi lỗi, dòng "Đã nạp" bị XOÁ (chưa nạp trọn), nút bật lại',
             gon(await p.textContent('#cn-phieu')) === 'Máy chủ đang bận' && gon(await p.textContent('#cn-nap-luc')) === '', gon(await p.textContent('#cn-nap-luc')));
         await p.unroute('**/api/method/ns.api.cong_nhan.phieu', loi);
         await napXong();
         await p.waitForSelector('#cn-phieu .ns-pl');
-        kiem('… bấm lại: phiếu hiện lại, có giờ nạp', gon(await p.textContent('#cn-phieu')).includes('1.600.000 đ') && gon(await p.textContent('#cn-nap-luc')).startsWith('Đã nạp lúc'));
+        kiem('… bấm lại: phiếu hiện lại, có giờ nạp', gon(await p.textContent('#cn-phieu')).includes('1.600.000 đ') && gon(await p.textContent('#cn-nap-luc')).startsWith('Đã nạp'));
 
         // Lượt tải phiếu CŨ còn đang dở mà về SAU lượt nạp: không được đè số mới
         let lan = 0;
@@ -418,7 +443,7 @@ try {
             gon(await p.textContent('#cn-phieu')).includes('7.777.000 đ'));
         await p.unroute('**/api/method/ns.api.cong_nhan.phieu', veMuon);
         await p.waitForTimeout(3300);
-        kiem('không có banner "bản CŨ" (BUILD ns-cn8 khớp server)', !(await p.$('text=bản CŨ')));
+        kiem('không có banner "bản CŨ" (BUILD ns-cn9 khớp server)', !(await p.$('text=bản CŨ')));
         await ctx.close();
 
         // Mở trang đúng lúc mất mạng: trước đây chỉ còn cách tải lại cả trang
@@ -426,7 +451,8 @@ try {
         await m.p.route('**/api/method/ns.api.cong_nhan.cac_thang', loi);
         await m.p.goto(`${GOCURL}/phieuluong#2026-11`, { waitUntil: 'domcontentloaded' });
         await m.p.waitForSelector('.ns-risk-bar');
-        kiem('mở trang đúng lúc máy chủ lỗi → báo lỗi KÈM nút Nạp dữ liệu', gon(await m.p.textContent('#cn-nap')) === '🔄 Nạp dữ liệu' && !(await m.p.$('#cn-phieu')));
+        kiem('mở trang đúng lúc máy chủ lỗi → báo lỗi KÈM nút Nạp dữ liệu (màn này không có tên công nhân: nút đứng hàng riêng dưới dòng báo)',
+            gon(await m.p.textContent('#cn-nap')) === '🔄 Nạp dữ liệu' && !(await m.p.$('#cn-phieu')) && !!(await m.p.$('.ns-risk-bar + .ns-cn-nap #cn-nap')));
         await m.p.unroute('**/api/method/ns.api.cong_nhan.cac_thang', loi);
         await m.p.click('#cn-nap');
         await m.p.waitForSelector('#cn-phieu .ns-pl');
@@ -526,7 +552,7 @@ try {
         kiem('… vừa màn 360px', (await tranNgang(p)) <= 0);
         const truocNap = (await goi()).length;
         await p.click('#cn-nap');
-        await p.waitForFunction(() => document.querySelector('#cn-nap-luc').textContent.startsWith('Đã nạp lúc'));
+        await p.waitForFunction(() => document.querySelector('#cn-nap-luc').textContent.startsWith('Đã nạp'));
         const xn = (await goi()).slice(truocNap).filter((g) => g.method.startsWith('ns.api.cong_nhan.'));
         kiem('… HR bấm Nạp dữ liệu: vẫn hỏi ĐÚNG thẻ của An (không rơi về phiếu của chính tài khoản HR), thanh "Thẻ của…" còn nguyên',
             xn.length === 2 && xn.every((g) => g.user === 'ql@x' && g.args.employee === 'HR-EMP-00001')
@@ -1460,7 +1486,7 @@ try {
             gon(await tq2.p.textContent('.ns-cn-main')).slice(0, 200));
         const truocTq = (await goi()).length;
         await tq2.p.click('#cn-nap');
-        await tq2.p.waitForFunction(() => document.querySelector('#cn-nap-luc').textContent.startsWith('Đã nạp lúc'));
+        await tq2.p.waitForFunction(() => document.querySelector('#cn-nap-luc').textContent.startsWith('Đã nạp'));
         kiem('… chưa có phiếu nào cũng có nút Nạp dữ liệu (chờ phòng lương lập phiếu rồi bấm): hỏi lại máy chủ, vẫn màn "Chưa có phiếu", vừa 360px',
             (await goi()).slice(truocTq).filter((g) => g.user === 'tq@cty.vn' && g.method === 'ns.api.cong_nhan.cac_thang').length === 1
             && gon(await tq2.p.textContent('.ns-cn-main')).includes('Chưa có phiếu lương nào') && (await tranNgang(tq2.p)) <= 0);
