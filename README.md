@@ -460,9 +460,9 @@ Hỏi: *"Phiếu lương khoán đã duyệt nhưng muốn thay đổi về giá
   - *khoán* — hình thức làm (tay / máy), sản lượng, người: sửa **bảng ghi hộp** của ngày đó bên app sx rồi lưu → phiếu
     nháp tự cập nhật (sx ghi theo người + tháng nên vào đúng bản `-1`). **Giá**: sửa bảng đơn giá rồi bấm **💱 Tính lại
     giá** ở bảng này (mục kế bên dưới — xem trước rồi ghi; ô đơn giá trên phiếu chỉ đọc). Cần app sx từ **D250** để
-    việc gỡ ngày / áp giá đi theo bản nháp mới, **D251** cho nút Tính lại giá. Lưu ý của sx: bảng ghi hộp của một ngày
-    chỉ lưu lại được khi **mọi người có dòng khoán trong ngày đó** đều đang có phiếu tháng dạng nháp — còn một người
-    phiếu đã duyệt là cả lần lưu dừng (báo tên phiếu);
+    việc gỡ ngày / áp giá đi theo bản nháp mới, **D251** cho nút Tính lại giá, **D252** để lưu lại bảng ghi hộp
+    của một ngày khi những người làm cùng ngày vẫn có phiếu đã duyệt (ngày của họ không đổi thì sx bỏ qua họ; có đổi thì
+    dừng và nêu chỗ khác — trước D252 phải huỷ duyệt phiếu của mọi người trong ngày);
   - *công nhật* — công: màn Chấm công; khoản khác: mở phiếu trong ERPNext;
   - xong thì **Duyệt lại** ở bảng này (các chặn của nút Duyệt vẫn áp dụng).
 - **Máy chủ** `ns.api.xu_ly_luong.huy_duyet(loai, names, ly_do)`: `guard_quan_ly()` dòng đầu; mỗi phiếu một savepoint —
@@ -548,7 +548,7 @@ nhiêu · toàn bộ phiếu lương cần thể hiện nội dung như khi côn
     **khấu trừ đủ dòng như web**: bảo hiểm xã hội và các khoản phạt LUÔN có (0 đồng ghi *Tháng này không trừ* / *Không có
     lỗi phạt*; sx D248 ghi *Đã trừ … ở phiếu lương công nhật*), TỪNG lỗi phạt một dòng con (số lần × mức phạt), *khấu
     trừ khác* nếu tổng trên phiếu lệch · thực nhận + bằng chữ · ghi chú · cảnh báo *N dòng sản phẩm chưa có đơn giá* ·
-    **lịch thu nhập từng ngày** (Thứ 2 → Chủ nhật, ô ghi đủ số thu nhập ngày, Chủ nhật / ngày lễ tô đỏ) · chữ ký.
+    chữ ký. (~~Lịch thu nhập từng ngày~~ — **đã bỏ khỏi bản in 08/12/2026**, xem cuối mục.)
   - *Tờ bảng kê* (trang mới, dài mấy trang cũng được): **sản lượng trong tháng** (gộp theo mã — bảng cũ, + dòng phụ
     trội Chủ nhật / lễ) rồi **sản lượng TỪNG NGÀY**: mỗi ngày một khối — đầu ngày (ngày · thứ · *tính như Chủ nhật* ·
     chấm ăn; dòng ghi gộp cả tháng của sx D249 ghi *ăn ca ×26*), **mỗi sản phẩm một dòng** (tên · cách làm, số lượng,
@@ -560,13 +560,16 @@ nhiêu · toàn bộ phiếu lương cần thể hiện nội dung như khi côn
     trang có chữ ký không còn số tiền nào. Phiếu 26 ngày × 3–4 sản phẩm: 1 trang phiếu + 2 trang bảng kê.
   - Lề giấy A4 chuyển sang `@page` (10mm trên, 9mm dưới) — trang hai trở đi của bảng kê vẫn có lề; phiếu cao đúng một
     trang trừ lề (277mm). Phiếu công nhật A4 vẫn 1 trang, mẫu không đổi (ngoài địa chỉ).
-- **Khổ A5** (2 phiếu / tờ) là **bản gọn**: không lịch, không bảng kê từng ngày; khoán giữ bảng sản lượng trong tháng
-  trên phiếu, khấu trừ đủ dòng. Nút in ở app mở sẵn khổ A4.
-- Mã: `ns/in_phieu.py` (`_khau_tru_khoan`, `_ngay_khoan`, `_lich_khoan` — port ĐÚNG các mục của thẻ web
+- **Khổ A5** (2 phiếu / tờ) là **bản gọn**: không bảng kê từng ngày; khoán giữ bảng sản lượng trong tháng trên phiếu,
+  khấu trừ đủ dòng. Nút in ở app mở sẵn khổ A4.
+- **08/12/2026 — "bỏ lịch khỏi bản in"**: bản in (mọi khổ) không còn mục *Lịch thu nhập từng ngày*. Thu nhập từng ngày
+  vẫn đọc được ở tờ bảng kê (dòng *cộng ngày* của mỗi ngày). **Lịch trên web** (`/phieuluong`, hộp Xem phiếu) **giữ
+  nguyên**. Gỡ sạch: hàm `_lich_khoan`, khoá `lich` của dữ liệu phiếu in, khối mẫu và CSS `.lich*`.
+- Mã: `ns/in_phieu.py` (`_khau_tru_khoan`, `_ngay_khoan` — port ĐÚNG các mục của thẻ web
   `components/phieu_luong.js`; sửa mục nào ở thẻ web thì sửa cả ở đây), mẫu `ns/www/inphieuluong.html` (macro
   `bang_thang`, `bang_ngay`, khối `.ke`). Không đổi view-model, không đổi DocType, không đổi giao diện app.
-- Test: `test-inphieu.py` (54 kiểm tra: địa chỉ + ghi đè, khấu trừ, từng ngày từng sản phẩm, phép tính, lịch — tuần,
-  ngày lệch tháng, ngày lễ, chưa giá, gõ nhầm năm —, bố cục phiếu / bảng kê, A5, thoát HTML), `test-giaodien.mjs`
+- Test: `test-inphieu.py` (địa chỉ + ghi đè, khấu trừ, từng ngày từng sản phẩm, phép tính, ngày lệch tháng, ngày lễ,
+  chưa giá, gõ nhầm năm, **bản in không còn lịch**, bố cục phiếu / bảng kê, A5, thoát HTML), `test-giaodien.mjs`
   (Chromium: bảng từng ngày và bảng tháng trên giấy = trên web **từng ô**; mọi khoản thu nhập / khấu trừ của web có trên
   giấy; in ra PDF đếm trang: phiếu 4 ngày 2 trang, phiếu 26 ngày đủ 26 ngày 3–4 trang, công nhật 1 trang, A5 2 phiếu 1
   tờ; không ô nào tràn cột); thử phá 40/40.

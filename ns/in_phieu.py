@@ -9,11 +9,10 @@ bảng từng ngày (khổ A4). Phiếu nháp ghi TẠM TÍNH.
 Phiếu KHOÁN (yêu cầu 03/12/2026: "phần sản lượng theo ngày cần in chi tiết ngày đó làm những sản phẩm gì, số lượng bao
 nhiêu; toàn bộ phiếu lương cần thể hiện nội dung như khi công nhân vào xem phiếu lương trên web"): bản in mang ĐÚNG các
 mục của thẻ phiếu lương trên web (public/ns/components/phieu_luong.js) — khấu trừ luôn đủ dòng bảo hiểm + phạt + từng
-lỗi, lịch thu nhập từng ngày, sản phẩm trong tháng, TỪNG NGÀY từng sản phẩm (số lượng × đơn giá = thành tiền, cộng
-ngày). Sửa mục nào ở thẻ web thì sửa cả ở đây.
+lỗi, sản phẩm trong tháng, TỪNG NGÀY từng sản phẩm (số lượng × đơn giá = thành tiền, cộng ngày). Sửa mục nào ở thẻ
+web thì sửa cả ở đây. RIÊNG lịch thu nhập từng ngày chỉ có trên web: bản in đã bỏ (08/12/2026, "bỏ lịch khỏi bản in") —
+thu nhập từng ngày đã có đủ ở tờ bảng kê (dòng cộng ngày).
 """
-import calendar
-from datetime import date, timedelta
 
 import frappe
 from frappe import _
@@ -184,42 +183,6 @@ def _ngay_khoan(r):
     }
 
 
-def _lich_khoan(vm):
-    """Lịch thu nhập từng ngày của phiếu khoán (Thứ 2 → Chủ nhật) như lịch trên web (lichHtml): mỗi ô một ngày của
-    tháng, ngày có dòng ghi THU NHẬP NGÀY của phiếu (số đủ — giấy rộng, không viết gọn "312,5k" như ô điện thoại). Ngày
-    lệch tháng (kỳ lương vắt tháng) vẫn có ô, nới tối đa 40 ngày. Trả các tuần, mỗi tuần 7 ô (None = ô trống)."""
-    theo = {}
-    for r in vm.get("ngay") or []:
-        try:
-            theo[date.fromisoformat(str(r.get("ngay"))[:10])] = r
-        except ValueError:
-            continue
-    try:
-        tu = date(vm["nam"], vm["thang"], 1)
-        den = date(vm["nam"], vm["thang"], calendar.monthrange(vm["nam"], vm["thang"])[1])
-    except (ValueError, TypeError, calendar.IllegalMonthError):
-        return []
-    if not theo:
-        return []
-    for d in theo:
-        if d < tu and (tu - d).days <= 40:
-            tu = d
-        if d > den and (d - den).days <= 40:
-            den = d
-    o = [None] * tu.weekday()
-    d = tu
-    while d <= den:
-        r = theo.get(d)
-        thieu = bool(r) and any(_thieu_gia(g) for g in r.get("sp") or [])
-        o.append({"so": str(d.day) if d.month == vm["thang"] else f"{d.day}/{d.month}",
-                  "cn": d.weekday() == 6 or (bool(r) and flt(r.get("he_so")) > 1),
-                  "tien": "" if not r else "⚠" if thieu and not flt(r.get("thu_nhap")) else dong(r.get("thu_nhap")),
-                  "canh": thieu})
-        d += timedelta(days=1)
-    o += [None] * (-len(o) % 7)
-    return [o[i:i + 7] for i in range(0, len(o), 7)]
-
-
 def phieu_in(doc):
     """Document SalaryDay / SX Phieu Luong → dữ liệu một phiếu in (chuỗi đã định dạng; template chỉ việc đặt vào)."""
     vm = xem_doc(doc)
@@ -292,7 +255,7 @@ def phieu_in(doc):
         "tien_an": dong(doc.get("tien_an")) if not nhat and flt(doc.get("tien_an")) else "",
         "cong_san_luong": dong(sum(flt(g["thanh_tien"]) for g in vm["san_pham"])) if not nhat else "",
         "ngay": ngay, "ghi_chu": vm.get("ghi_chu") or "",
-        "lich": _lich_khoan(vm) if not nhat else [], "chua_gia": cint(vm.get("chua_gia")),
+        "chua_gia": cint(vm.get("chua_gia")),
         # Khoán khổ A4: có sản lượng thì in tờ BẢNG KÊ SẢN LƯỢNG kèm theo (bảng tháng + từng ngày từng sản phẩm)
         "ke": bool(not nhat and (san_pham or ngay)),
     }

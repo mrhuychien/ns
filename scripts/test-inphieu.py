@@ -9,7 +9,7 @@ cho người ngoài phòng nhân sự đều là chuyện thật. Canh:
   · trang: khách → đăng nhập rồi quay lại đúng trang; người không có vai HR → 403; nhiều phiếu giữ đúng thứ tự, phiếu
     không có ghi riêng; khổ A4 có bảng từng ngày, A5 không; dữ liệu có thẻ HTML được thoát (không chạy được mã).
   · phiếu KHOÁN (03/12/2026) in ĐỦ như thẻ phiếu lương công nhân xem trên web: địa chỉ công ty cố định; khấu trừ luôn có
-    bảo hiểm + phạt (0 đồng kèm lời giải thích) và từng lỗi; lịch thu nhập từng ngày; TỪNG NGÀY từng sản phẩm (số lượng,
+    bảo hiểm + phạt (0 đồng kèm lời giải thích) và từng lỗi; TỪNG NGÀY từng sản phẩm (số lượng,
     đơn giá, thành tiền, cộng ngày kèm phép tính); sản phẩm chưa có giá được cảnh báo. Phiếu công nhật giữ mẫu cũ.
 Chạy: python3 scripts/test-inphieu.py
 """
@@ -143,16 +143,10 @@ kiem("… cộng ngày = thu nhập ngày CỦA PHIẾU, kèm phép tính: lươ
 kiem("… khấu trừ khoán LUÔN có bảo hiểm + phạt như trên web: 0 đồng thì ghi 'Tháng này không trừ' / 'Không có lỗi phạt'",
      [(x["ten"], x["tien"], x["chu"]) for x in k["khau_tru"]]
      == [("Bảo hiểm xã hội", "0", "Tháng này không trừ"), ("Các khoản phạt", "0", "Không có lỗi phạt")], str(k["khau_tru"]))
-L = k["lich"]
-kiem("… lịch tháng 11/2026: 6 tuần × 7 ô, 01/11 là Chủ nhật (6 ô trống trước), 30/11 thứ Hai (6 ô trống sau)",
-     len(L) == 6 and all(len(t) == 7 for t in L) and L[0][:6] == [None] * 6 and L[0][6]["so"] == "1"
-     and L[5][0]["so"] == "30" and L[5][1:] == [None] * 6, str(L[0]) + str(L[5]))
-kiem("… ô lịch ghi THU NHẬP NGÀY đủ số (không viết gọn 'k'); ngày không làm để trống; Chủ nhật tô riêng",
-     (L[0][6]["tien"], L[0][6]["cn"]) == ("178.400", True) and (L[1][0]["so"], L[1][0]["tien"], L[1][0]["cn"])
-     == ("2", "119.000", False) and (L[1][1]["tien"], L[1][6]["so"], L[1][6]["tien"], L[1][6]["cn"]) == ("", "8", "", True),
-     str(L[1]))
-kiem("… công nhật không có lịch thu nhập, không tờ bảng kê (mẫu công nhật giữ nguyên); khoán có sản lượng → có bảng kê",
-     n["lich"] == [] and not n["chua_gia"] and n["ke"] is False and k["ke"] is True and k["tien_an"] == "40.000")
+kiem("bản in KHÔNG còn lịch (08/12/2026: 'bỏ lịch khỏi bản in'): dữ liệu phiếu in của khoán lẫn công nhật không mang lịch",
+     "lich" not in k and "lich" not in n and not hasattr(IN, "_lich_khoan"))
+kiem("… công nhật không tờ bảng kê (mẫu công nhật giữ nguyên); khoán có sản lượng → có bảng kê",
+     not n["chua_gia"] and n["ke"] is False and k["ke"] is True and k["tien_an"] == "40.000")
 
 print("\n-- khoán: các trường hợp riêng --")
 F.them("SX Phieu Luong", "PL-RIENG", employee="HR-EMP-00001", ten_nhan_vien="An", thang=11, nam=2026, docstatus=0,
@@ -195,21 +189,16 @@ kiem("ngày thường không hệ số, không tiền ăn → không ghi phép t
 kiem("dòng ghi GỘP cả tháng (sx D249): 26 suất → 'ăn ca ×26 · ăn đêm ×2', phép tính chỉ có tiền ăn",
      (r["ngay"][2]["an"], r["ngay"][2]["phep_tinh"], r["ngay"][2]["thu_nhap"])
      == ("ăn ca ×26 · ăn đêm ×2", "tiền ăn 520.000", "520.000"), str(r["ngay"][2]))
-o = {x["so"]: x for t in r["lich"] for x in t if x}
-kiem("lịch: ngày lệch tháng (02/12) vẫn có ô, ghi '1/12', '2/12'; ngày lễ 24/11 tô như Chủ nhật; ngày có sản phẩm "
-     "chưa giá mà thu nhập 0 → ⚠, có thu nhập thì ghi số + đánh dấu",
-     o["2/12"]["tien"] == "380.000" and o["1/12"]["tien"] == "" and o["24"]["cn"] and not o["25"]["cn"]
-     and (o["25"]["tien"], o["25"]["canh"]) == ("⚠", True) and (o["24"]["tien"], o["24"]["canh"]) == ("120.000", True)
-     and all(len(t) == 7 for t in r["lich"]) and r["lich"][-1][2]["so"] == "2/12", str(o["25"]) + str(o["24"]))
 F.DB["SX Phieu Luong"]["PL-RIENG"].update(thang=13)
-kiem("tháng hỏng trên phiếu → không lịch, phiếu vẫn in được", IN.phieu_in(F.get_doc("SX Phieu Luong", "PL-RIENG"))["lich"] == [])
+kiem("tháng hỏng trên phiếu (13) → phiếu vẫn in được, đủ 4 ngày ở bảng từng ngày",
+     len(IN.phieu_in(F.get_doc("SX Phieu Luong", "PL-RIENG"))["ngay"]) == len(r["ngay"]))
 F.DB["SX Phieu Luong"]["PL-RIENG"].update(thang=11)
 F.them("SX Phieu Luong", "PL-XA", employee="HR-EMP-00001", thang=11, nam=2026, docstatus=1, tong_tien=1,
        luong_thuc_nhan=1, chi_tiet=[], phat=[],
        dong=[dict(ngay=D(2025, 1, 5), thu="Chủ nhật", an_ca=1, tien_an=20_000, he_so=1, thu_nhap_ngay=20_000)])
 x = IN.phieu_in(F.get_doc("SX Phieu Luong", "PL-XA"))
-kiem("một ngày gõ nhầm năm (cách tháng > 40 ngày) không kéo lịch dài hàng trăm ô — vẫn có ở bảng từng ngày",
-     len(x["lich"]) == 6 and len(x["ngay"]) == 1, str(len(x["lich"])))
+kiem("một ngày gõ nhầm năm (cách tháng > 40 ngày) vẫn có ở bảng từng ngày, phiếu in được",
+     len(x["ngay"]) == 1 and x["ngay"][0]["thu_nhap"] == "20.000", str(x["ngay"]))
 
 print("\n-- địa chỉ công ty --")
 kiem("địa chỉ in trên phiếu: Đường An Lưu, Cụm công nghiệp Cẩm Thượng, phường Thành Đông, thành phố Hải Phòng",
@@ -269,9 +258,9 @@ kiem("khoán: bảng sản lượng + phụ trội; khổ lạ → A4; dữ li�
      and "<script>x</script>" not in hk and "&lt;script&gt;" in hk and "<b>An</b>" not in hk and "&lt;b&gt;" in hk)
 gon = lambda t: " ".join(t.split())
 hk1 = gon(hk)
-kiem("khoán A4: đủ mục như web — lịch thu nhập từng ngày, sản lượng trong tháng, SẢN LƯỢNG TỪNG NGÀY",
-     hk1.index("LỊCH THU NHẬP TỪNG NGÀY") < hk1.index("SẢN LƯỢNG TRONG THÁNG") < hk1.index("SẢN LƯỢNG TỪNG NGÀY")
-     and 'class="lich"' in hk and hk.count('<tr class="nd">') == 2 and hk.count('<tr class="nc">') == 2,
+kiem("khoán A4: sản lượng trong tháng rồi SẢN LƯỢNG TỪNG NGÀY; KHÔNG còn lịch thu nhập (đã bỏ khỏi bản in)",
+     hk1.index("SẢN LƯỢNG TRONG THÁNG") < hk1.index("SẢN LƯỢNG TỪNG NGÀY")
+     and "LỊCH THU NHẬP" not in hk and 'class="lich' not in hk and "lich-" not in hk and hk.count('<tr class="nd">') == 2 and hk.count('<tr class="nc">') == 2,
      str(hk.count('<tr class="nd">')))
 kiem("… bảng từng ngày: đầu ngày, dòng sản phẩm (tên · cách làm, SL, đơn giá, thành tiền), cộng ngày + phép tính; tên "
      "sản phẩm trong bảng ngày cũng được thoát HTML (2 chỗ: bảng tháng + bảng ngày)",
@@ -285,16 +274,15 @@ kiem("… đầu bảng ngày ghi tên người + tháng (lặp lại ở đầu
      '<th colspan="4" class="ai">Nguyễn Thị &lt;b&gt;An&lt;/b&gt; · tháng 11/2026</th>' in hk and 'class="nct-cot"' in hk)
 kiem("… Chủ nhật tô riêng (tbody.cn), ngày thường không", '<tbody class="cn"> <tr class="nd"><td colspan="4"><b>01/11' in hk1
      and '<tbody> <tr class="nd"><td colspan="4"><b>02/11' in hk1)
-kiem("… lịch: Chủ nhật 01/11 ghi 178.400 (ô tô đỏ), thứ Hai 02/11 ghi 119.000",
-     '<td class="cn"><span class="lich-so">1</span><span class="lich-tien">178.400</span></td>' in hk
-     and '<td class=""><span class="lich-so">2</span><span class="lich-tien">119.000</span></td>' in hk)
+kiem("… thu nhập từng ngày vẫn đọc được ở tờ bảng kê: cộng ngày 01/11 = 178.400, 02/11 = 119.000",
+     "178.400" in hk.split('<section class="ke"')[1] and "119.000" in hk.split('<section class="ke"')[1])
 kiem("… khấu trừ in đủ hai dòng 0 đồng kèm giải thích (không còn 'Không có khoản khấu trừ')",
      'Bảo hiểm xã hội<div class="ghi">Tháng này không trừ</div>' in hk and 'Các khoản phạt<div class="ghi">Không có lỗi phạt</div>' in hk
      and "Không có khoản khấu trừ" not in hk)
 dau, ke = hk.split('<section class="ke" data-ke="PL-2026-11-HR-EMP-00001">')
-kiem("… BỐ CỤC: trang đầu là phiếu lương trọn vẹn (các khoản, thực nhận, lịch, CHỮ KÝ) — sản lượng nằm ở tờ BẢNG KÊ SẢN "
+kiem("… BỐ CỤC: trang đầu là phiếu lương trọn vẹn (các khoản, thực nhận, CHỮ KÝ) — sản lượng nằm ở tờ BẢNG KÊ SẢN "
      "LƯỢNG kèm theo, sau phiếu: chữ ký không bao giờ bị bảng dài đẩy sang trang trắng",
-     "Người nhận lương" in dau and "LỊCH THU NHẬP TỪNG NGÀY" in dau and "xem BẢNG KÊ SẢN LƯỢNG kèm theo phiếu này" in dau
+     "Người nhận lương" in dau and "xem BẢNG KÊ SẢN LƯỢNG kèm theo phiếu này" in dau
      and 'class="sp"' not in dau and 'class="nct"' not in dau and dau.rstrip().endswith("</section>")
      and "BẢNG KÊ SẢN LƯỢNG</div>" in ke and 'class="sp"' in ke and 'class="nct"' in ke and "Người nhận lương" not in ke)
 kiem("… bảng kê ghi rõ kèm phiếu nào, của ai (tên được thoát HTML), và dòng cả tháng lấy từ phiếu: lương SP 256.900 + tiền ăn 40.000",

@@ -135,15 +135,6 @@
  .canh { margin-top: 2mm; padding: 1.2mm 2.4mm; border: 1px solid var(--do); border-radius: 1.5mm; color: var(--do);
    font-size: 8.4pt; font-weight: 600; }
 
- /* khoán — lịch thu nhập từng ngày (như lịch trên web) */
- .lich { table-layout: fixed; border: 1px solid var(--ke); }
- .lich th { text-align: center; padding: .7mm 1mm; }
- .lich th.cn, .lich td.cn .lich-so, .lich td.cn .lich-tien { color: var(--do); }
- .lich td { height: 5.4mm; padding: .3mm 1.4mm; border: 1px solid #e3e8ee; vertical-align: middle; font-size: 8pt; }
- .lich td.trong { background: var(--nen); }
- .lich-so { color: var(--phu); font-size: 7.4pt; }
- .lich-tien { float: right; font-weight: 700; font-variant-numeric: tabular-nums; }
- .lich td.canh-o .lich-tien { color: var(--do); }
 
  /* khoán — từng ngày từng sản phẩm: hai cột báo, mỗi ngày một khối không gãy qua cột / trang */
  .ke-nhac { margin-top: 2.4mm; font-size: 8pt; }
@@ -314,14 +305,6 @@
   {% if p.ghi_chu %}<div class="gc">Ghi chú: {{ p.ghi_chu|e }}</div>{% endif %}
   {% if p.chua_gia %}<div class="canh">⚠ {{ p.chua_gia }} dòng sản phẩm chưa có đơn giá (đang tính 0 đồng) — phòng lương đang cập nhật.</div>{% endif %}
 
-  {% if kho == 'a4' and p.lich %}
-  <div class="muc">LỊCH THU NHẬP TỪNG NGÀY (đồng)</div>
-  <table class="lich">
-    <thead><tr>{% for t in ['Thứ 2', 'Thứ 3', 'Thứ 4', 'Thứ 5', 'Thứ 6', 'Thứ 7', 'Chủ nhật'] %}<th{% if loop.last %} class="cn"{% endif %}>{{ t }}</th>{% endfor %}</tr></thead>
-    <tbody>{% for tuan in p.lich %}<tr>{% for o in tuan %}{% if o %}<td class="{{ 'cn' if o.cn else '' }}{{ ' canh-o' if o.canh else '' }}"><span class="lich-so">{{ o.so }}</span>{% if o.tien %}<span class="lich-tien">{{ o.tien }}</span>{% endif %}</td>{% else %}<td class="trong"></td>{% endif %}{% endfor %}</tr>{% endfor %}</tbody>
-  </table>
-  {% endif %}
-
   {# Khoán khổ A4: sản lượng (cả tháng + từng ngày) nằm ở tờ BẢNG KÊ kèm theo; khổ A5 bản gọn giữ bảng tháng trên phiếu #}
   {% if kho == 'a4' and p.ke %}
   <div class="ghi ke-nhac">Sản lượng trong tháng và từng ngày (ngày nào làm sản phẩm gì, số lượng, đơn giá, thành tiền): xem BẢNG KÊ SẢN LƯỢNG kèm theo phiếu này.</div>
@@ -356,7 +339,7 @@
   <footer class="chan"><span>In lúc {{ ngay_in }}{% if p.tam_tinh %} · TẠM TÍNH — số còn thay đổi, chưa phải phiếu chính thức{% endif %}</span><span>Thắc mắc về lương xin liên hệ phòng Nhân sự.</span></footer>
 </section>
 {% if kho == 'a4' and p.ke %}
-{# Trang đầu là phiếu lương trọn vẹn (các khoản, thực nhận, lịch, chữ ký ở cuối trang); sản lượng là tờ BẢNG KÊ kèm theo,
+{# Trang đầu là phiếu lương trọn vẹn (các khoản, thực nhận, chữ ký ở cuối trang); sản lượng là tờ BẢNG KÊ kèm theo,
    bắt đầu trang mới và dài bao nhiêu trang cũng được — chữ ký luôn nằm cùng trang với số tiền, không rơi một mình sang
    trang trắng (bảng ngày đặt trước chữ ký thì cứ phiếu nào vừa kín trang là chữ ký sang trang sau). #}
 <section class="ke" data-ke="{{ p.name|e }}">

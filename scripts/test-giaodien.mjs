@@ -1145,10 +1145,10 @@ try {
         kiem('mọi khoản thu nhập / khấu trừ công nhân thấy trên web (tên, lời giải thích, số tiền) đều có trên giấy — kể cả "Bảo hiểm xã hội 0 đ · Tháng này không trừ"',
             khoan.length === 6 && thieu.length === 0 && khoan.some(([ten, phu]) => ten === 'Bảo hiểm xã hội' && phu === 'Tháng này không trừ'),
             JSON.stringify(thieu.length ? thieu : khoan));
-        const lich = await p.$$eval('.lich td', (o) => o.map((x) => [x.className.trim(), x.querySelector('.lich-so')?.textContent || '', x.querySelector('.lich-tien')?.textContent || '']));
-        kiem('lịch thu nhập từng ngày: số ô có tiền = số ngày bấm được trên lịch web; ghi đủ số (15.437.500, không viết gọn "15,4tr"); Chủ nhật 01/11 tô đỏ',
-            lich.filter((o) => o[2]).length === oCoTien && oCoTien === 4 && lich.some((o) => o[1] === '4' && o[2] === '15.437.500')
-            && lich.some((o) => o[0] === 'cn' && o[1] === '1' && o[2] === '277.400'), JSON.stringify(lich.filter((o) => o[2])));
+        const chuKe = gon(await p.innerText('.ke'));
+        kiem('bản in KHÔNG còn lịch thu nhập (đã bỏ 08/12/2026) — lịch trên web vẫn có 4 ngày bấm được; thu nhập từng ngày đọc ở tờ bảng kê (15.437.500, 277.400)',
+            !(await p.$('.lich')) && !gon(await p.innerText('body')).toUpperCase().includes('LỊCH THU NHẬP') && oCoTien === 4
+            && chuKe.includes('15.437.500') && chuKe.includes('277.400'), chuKe.slice(0, 300));
         const bangThang = await p.$$eval('.ke .sp tbody tr', (rs) => rs.map((r) => [r.cells[1].firstChild.textContent.trim(), r.cells[5].textContent.replace(/[^\d]/g, '')]));
         kiem('bảng Sản phẩm trong tháng trên giấy = danh sách trên web (cùng mã, cùng thứ tự, cùng thành tiền)',
             thang.length === 6 && JSON.stringify(bangThang) === JSON.stringify(thang), `web ${JSON.stringify(thang)}\n      giấy ${JSON.stringify(bangThang)}`);
