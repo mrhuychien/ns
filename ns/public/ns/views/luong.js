@@ -1,9 +1,10 @@
 // #/luong?t=&n=&loai= — Bảng lương tháng: xem, NHẬP NGÀY SẢN XUẤT, DUYỆT (quản trị viên), IN phiếu (yêu cầu 01/12/2026),
 // HUỶ DUYỆT ĐỂ SỬA từng phiếu / hàng loạt (quản trị viên, bắt nhập lý do — yêu cầu 08/12/2026),
-// TÍNH LẠI GIÁ phiếu khoán nháp theo bảng đơn giá hiện tại, có xem trước (quản trị viên — yêu cầu 08/12/2026)
+// TÍNH LẠI GIÁ phiếu khoán nháp theo bảng đơn giá hiện tại, có xem trước (quản trị viên — yêu cầu 08/12/2026),
+// TÌM theo tên / mã nhân viên ngay trên bảng (không dấu cũng ra — yêu cầu 08/12/2026)
 import { ns } from '../lib/api.js';
 import { html, raw, skeleton, emptyState } from '../lib/dom.js';
-import { escapeHtml, formatNumber } from '../lib/format.js';
+import { escapeHtml, formatNumber, khongDau } from '../lib/format.js';
 import { replaceQuery } from '../lib/router.js';
 import { showToast, withLoading } from '../components/toast.js';
 import { paged } from '../components/table.js';
@@ -216,14 +217,15 @@ const bpLabel = (d) => (d === '__none__' ? 'Chưa có bộ phận' : d || 'Tất
 
 export async function render({ container, query = {}, setHeader }) {
     const now = new Date();
-    const st = { t: Number(query.t) || now.getMonth() + 1, n: Number(query.n) || now.getFullYear(), loai: query.loai === 'khoan' ? 'khoan' : 'nhat', bp: query.bp || '', tt: query.tt || '', data: null, loc: [], chon: new Set() };
+    const st = { t: Number(query.t) || now.getMonth() + 1, n: Number(query.n) || now.getFullYear(), loai: query.loai === 'khoan' ? 'khoan' : 'nhat', bp: query.bp || '', tt: query.tt || '', q: query.q || '', data: null, loc: [], chon: new Set() };
     setHeader('Bảng lương tháng');
     container.innerHTML = html`
         <div class="ns-filters">
             <label class="ns-field"><span class="ns-field-label">Tháng</span><input class="ns-input" type="month" id="l-month" value="${st.n}-${String(st.t).padStart(2, '0')}"></label>
             <div class="ns-tabs" style="margin:0;flex:1"><button class="ns-tab ${st.loai === 'nhat' ? 'ns-active' : ''}" data-loai="nhat">Công nhật</button><button class="ns-tab ${st.loai === 'khoan' ? 'ns-active' : ''}" data-loai="khoan">Công khoán</button></div>
         </div>
-        <div class="ns-filters">
+        <div class="ns-filters ns-luong-loc">
+            <div class="ns-search ns-luong-tim"><input id="l-q" type="search" autocomplete="off" placeholder="Tìm tên / mã nhân viên" aria-label="Tìm theo tên hoặc mã nhân viên" value="${st.q}"></div>
             <select class="ns-input" id="l-bp"><option value="">Mọi bộ phận</option>${raw((CTX.departments || []).map((d) => `<option value="${escapeHtml(d)}" ${st.bp === d ? 'selected' : ''}>${escapeHtml(bpLabel(d))}</option>`).join(''))}</select>
             <select class="ns-input" id="l-tt"><option value="">Mọi trạng thái</option><option value="duyet" ${st.tt === 'duyet' ? 'selected' : ''}>Đã duyệt</option><option value="nhap" ${st.tt === 'nhap' ? 'selected' : ''}>Nháp</option><option value="thieu" ${st.tt === 'thieu' ? 'selected' : ''}>Thiếu phiếu</option><option value="trung" ${st.tt === 'trung' ? 'selected' : ''}>Trùng</option><option value="chua_nsx" ${st.tt === 'chua_nsx' ? 'selected' : ''}>Nháp chưa nhập ngày SX</option></select>
             <div class="ns-actions"><button class="ns-btn ns-btn-sm" id="l-xlsx">⬇️ Xuất Excel</button><button class="ns-btn ns-btn-sm" id="l-ck" ${st.loai === 'nhat' ? '' : 'hidden'}>🏦 Danh sách chuyển khoản</button><a class="ns-btn ns-btn-sm" href="#/tai-khoan">🔑 Tài khoản xem lương</a></div>
@@ -239,14 +241,20 @@ export async function render({ container, query = {}, setHeader }) {
             ${raw(QUAN_LY ? `<button class="ns-btn ns-btn-sm" id="l-tinh-gia" title="Sửa bảng đơn giá xong: tính lại giá trên phiếu khoán nháp (có xem trước)" ${st.loai === 'khoan' ? '' : 'hidden'}>💱 Tính lại giá</button>` : '')}
         </div>
         <div id="l-kpi"></div>
+        <div id="l-tim-tt" class="ns-luong-tim-tt" aria-live="polite" hidden></div>
         <div id="l-body">${raw(skeleton(300))}</div>
         <div class="ns-text-sm ns-text-muted ns-mt-2">Ngày sản xuất: gõ ở cột "Ngày SX" từng dòng, hoặc ô phía trên để ghi cho mọi phiếu nháp đang xem — chuyên cần, hỗ trợ việc làm tính theo ô này.
             ${raw(QUAN_LY ? 'Duyệt: tick chọn phiếu rồi bấm Duyệt (không chọn = mọi phiếu nháp đang xem); phiếu chưa nhập Ngày sản xuất / trùng không duyệt được. Phiếu đã duyệt cần sửa (đổi giá, đổi hình thức làm, chấm nhầm): tick chọn rồi bấm ↩ Huỷ duyệt — phải TICK từng phiếu, ghi lý do; phiếu thành bản nháp (tên thêm -1), sửa xong duyệt lại. Công khoán — sửa bảng đơn giá thì phiếu nháp KHÔNG tự đổi: bấm 💱 Tính lại giá (tick chọn phiếu, không chọn = mọi phiếu đang xem), xem trước từng mã / từng người rồi mới ghi; chỉ phiếu nháp.' : 'Duyệt / huỷ duyệt phiếu, tính lại giá: chỉ quản trị viên (HR Manager).')}
-            In: tick chọn phiếu rồi bấm In (không chọn = mọi phiếu đang xem). Sửa công → <a href="/chamcong2">Chấm công</a>; sửa khoản khác → mở phiếu trong ERPNext. Đỏ = thiếu phiếu, cam = trùng, xám = nháp.</div>`;
+            In: tick chọn phiếu rồi bấm In (không chọn = mọi phiếu đang xem). Đang tìm tên thì "đang xem" là các dòng tìm thấy; Xuất Excel vẫn xuất cả bảng. Sửa công → <a href="/chamcong2">Chấm công</a>; sửa khoản khác → mở phiếu trong ERPNext. Đỏ = thiếu phiếu, cam = trùng, xám = nháp.</div>`;
 
     const body = container.querySelector('#l-body'); const kpi = container.querySelector('#l-kpi');
     const nutIn = container.querySelector('#l-in'); const nutDuyet = container.querySelector('#l-duyet'); const nutHuy = container.querySelector('#l-huy-duyet'); const chonTT = container.querySelector('#l-chon-tt');
-    function sync() { replaceQuery({ t: st.t, n: st.n, loai: st.loai, bp: st.bp, tt: st.tt }); }
+    const oTim = container.querySelector('#l-q'); const timTT = container.querySelector('#l-tim-tt');
+    function sync() { replaceQuery({ t: st.t, n: st.n, loai: st.loai, bp: st.bp, tt: st.tt, q: st.q.trim() }); }
+    // Tìm ngay trên các dòng đã tải (không gọi máy chủ): gõ tới đâu lọc tới đó. Ô tìm giữ nguyên khi đổi tháng / tab / bộ phận
+    // — chữ đang tìm luôn nằm trong ô và có dòng "Tìm … : x / y người" ngay trên bảng, nên không có bộ lọc ẩn.
+    oTim.oninput = () => { st.q = oTim.value; sync(); draw(); };
+    const xoaTim = () => { st.q = ''; oTim.value = ''; sync(); draw(); oTim.focus(); };
     container.querySelector('#l-month').onchange = (e) => { const [n, t] = e.target.value.split('-'); st.t = Number(t); st.n = Number(n); sync(); load(); };
     container.querySelectorAll('[data-loai]').forEach((b) => { b.onclick = () => { st.loai = b.dataset.loai; container.querySelectorAll('[data-loai]').forEach((x) => x.classList.toggle('ns-active', x === b)); container.querySelector('#l-ck').hidden = st.loai !== 'nhat'; const tg = container.querySelector('#l-tinh-gia'); if (tg) tg.hidden = st.loai !== 'khoan'; sync(); load(); }; });
     container.querySelector('#l-bp').onchange = (e) => { st.bp = e.target.value; sync(); load(); };
@@ -302,10 +310,17 @@ export async function render({ container, query = {}, setHeader }) {
         if (st.tt === 'thieu') rows = rows.filter((r) => r.thieu_phieu);
         if (st.tt === 'trung') rows = rows.filter((r) => r.trung);
         if (st.tt === 'chua_nsx') rows = rows.filter((r) => r.name && r.docstatus === 0 && !(Number(r[oNsx]) > 0));
+        // Tìm tên: lọc SAU bộ lọc trạng thái. Từ đây "đang xem" = các dòng tìm thấy — nút In / Duyệt / Ghi ngày SX không tick
+        // chỉ đụng tới chúng (số phiếu ghi ngay trên nút); tick của dòng bị ẩn thì bỏ (vòng for bên dưới), như các bộ lọc khác.
+        const q = khongDau(st.q); const truocTim = rows.length;
+        if (q) rows = rows.filter((r) => khongDau(`${r.employee_name || ''} ${r.employee || ''}`).includes(q));
+        timTT.hidden = !q;
+        timTT.innerHTML = q ? `Tìm “${escapeHtml(st.q.trim())}”: <b>${rows.length}</b> / ${truocTim} người · <a href="javascript:void 0" id="l-tim-xoa">✕ Bỏ tìm</a>` : '';
+        const nutXoa = timTT.querySelector('#l-tim-xoa'); if (nutXoa) nutXoa.onclick = xoaTim;
         st.loc = rows;
         for (const n of [...st.chon]) if (!rows.some((r) => r.name === n)) st.chon.delete(n);
         capNhatNut();
-        if (!rows.length) { body.innerHTML = emptyState('🧾', 'Không có dòng nào'); return; }
+        if (!rows.length) { body.innerHTML = emptyState('🧾', q && truocTim ? `Không có nhân viên nào khớp “${st.q.trim()}” trong ${truocTim} người đang xem` : 'Không có dòng nào'); return; }
         const cot = d.cot; const lb = d.label;
         const tong = {}; cot.forEach((c) => { if (SO.has(c)) tong[c] = rows.reduce((s, r) => s + (Number(r[c]) || 0), 0); });
         const coPhieu = rows.filter((r) => r.name);

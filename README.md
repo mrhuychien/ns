@@ -566,6 +566,47 @@ bảng ghi hộp lúc lưu từng ngày; sửa bảng đơn giá chỉ ảnh hư
   bảng.
 - **Deploy**: `git pull` → `bench restart` ở **cả hai app sx (D251) và ns** (không migrate, không build).
 
+### 🔍 Tìm theo tên / mã nhân viên ngay trên bảng (08/12/2026)
+
+Hỏi: *"app ns tab lương thêm phần tìm kiếm theo tên công nhân"*.
+
+- **Dùng**: Bảng lương tháng (cả tab Công nhật và Công khoán; HR User cũng có) → ô **🔍 Tìm tên / mã nhân viên** ở đầu
+  hàng lọc. Gõ tới đâu bảng lọc tới đó, không phải bấm Enter, không gọi lại máy chủ (lọc trên các dòng đã tải).
+- **Luật khớp**: bỏ dấu, không phân biệt hoa / thường, bỏ khoảng trắng thừa; khớp **một đoạn liền** của "tên + mã nhân
+  viên". `thong`, `THÔNG`, `Đào`, `dao quang`, `00078`, `hr-emp-00078` đều ra Đào Quang Thông. Gõ ngược thứ tự
+  (`quang dao`) thì không ra — tên gõ theo thứ tự tự nhiên, khớp từng chữ rời sẽ ra thừa người (`van an` dính cả "Hoàn").
+  Gõ không dấu `lan` ra cả Lan lẫn Lân (cố ý: thà thừa một dòng còn hơn gõ dấu sai mà không thấy ai).
+- **Luôn thấy mình đang lọc**: ngay trên bảng có dòng *Tìm "thong": 1 / 3 người · ✕ Bỏ tìm*. Con số sau dấu gạch là số
+  người **sau** các bộ lọc bộ phận / trạng thái. Không ai khớp → *Không có nhân viên nào khớp "…" trong N người đang
+  xem* (không ghi "Không có dòng nào" như bảng trống thật). ✕ Bỏ tìm (hoặc xoá hết chữ trong ô) → về đủ bảng; bấm ✕ Bỏ tìm thì con trỏ ở lại ô tìm.
+- **Khi đang tìm, "đang xem" = các dòng tìm thấy** — một luật cho mọi nút:
+  - dòng **TỔNG (n)** cuối bảng cộng đúng các dòng tìm thấy;
+  - **In / Duyệt / 💱 Tính lại giá / Ghi Ngày sản xuất** khi không tick chỉ đụng tới các dòng tìm thấy (số phiếu ghi
+    ngay trên nút; phiếu nháp của người đang bị ẩn không bị duyệt / ghi ngày SX theo);
+  - **tick của dòng bị ẩn thì bỏ** (như khi đổi lọc trạng thái) — không có phiếu "được chọn ngầm" mà không nhìn thấy.
+    Muốn xử lý vài người: bỏ tìm rồi tick, hoặc tìm từng người và dùng nút ngay trên dòng (Xem / In / Duyệt / Huỷ duyệt);
+  - **↩ Huỷ duyệt** vẫn chỉ theo phiếu được tick.
+- **Không đổi theo ô tìm**: 4 thẻ số liệu phía trên (Tổng thực nhận, Đã duyệt, Nháp, Thiếu phiếu) là **cả tháng**;
+  **⬇️ Xuất Excel** và **🏦 Danh sách chuyển khoản** vẫn xuất cả bảng (theo bộ phận) — dòng chú thích cuối trang có ghi.
+- **Giữ chữ đang tìm** khi đổi tháng / đổi tab / đổi bộ phận / sau khi duyệt, ghi ngày SX (bảng tải lại vẫn lọc); chữ
+  đang tìm nằm trong địa chỉ (`#/luong?...&q=thong`) nên tải lại trang hay gửi link vẫn đúng màn đang xem.
+- **Bố cục**: màn rộng — ô tìm + lọc bộ phận + lọc trạng thái + nút xuất nằm chung **một hàng** (trước đây hai ô lọc mỗi
+  ô chiếm trọn một hàng; thêm ô tìm mà bảng còn nhích lên); màn ≤ 720px — mỗi ô một hàng, rộng bằng nhau.
+- **Không làm**: tìm phía máy chủ (bảng một tháng đã tải đủ, vài chục – vài trăm dòng); tìm theo số điện thoại / bộ
+  phận (bộ phận đã có ô lọc riêng); khớp chữ rời / gần đúng; giữ tick qua các lần tìm.
+- Mã: `views/luong.js` (`st.q`, `#l-q`, `#l-tim-tt`, lọc trong `draw()` sau bộ lọc trạng thái, trước `st.loc`),
+  `lib/format.js` (`khongDau` — chuyển từ `views/tai_khoan.js` ra dùng chung, thêm gộp khoảng trắng), `shell.css`
+  (`.ns-luong-loc`, `.ns-luong-tim`, `.ns-luong-tim-tt`). Không đổi máy chủ, DocType, patch. Build marker `/ns`: **ns-r9**.
+- Test: `test-giaodien.mjs` (+30, Chromium: không dấu / có dấu / hoa / khoảng trắng / mã NV / ngược thứ tự; dòng "x / y
+  người"; TỔNG; In, Duyệt, Tính lại giá, Ghi ngày SX khi đang tìm chỉ đụng phiếu tìm thấy — đối chiếu lời gọi máy chủ và
+  DB; tick bị ẩn thì bỏ; lọc trạng thái + tìm; đổi tab; tải lại bằng địa chỉ có `q`; gõ từng phím giữ con trỏ; gõ mã
+  HTML không chạy; không gọi máy chủ; 1280px một hàng, 600px, 360px không kéo ngang; HR User; màn Tài khoản vẫn tìm
+  được). Thử phá 28/28.
+- **Chưa thử trên bench thật** (bảng thật vài chục – vài trăm người, tên thật có thể lưu dạng Unicode tổ hợp — hàm bỏ
+  dấu chuẩn hoá NFD nên cả hai dạng đều khớp, nhưng chưa nhìn tận mắt trên dữ liệu thật).
+- **Deploy**: `git pull` → `bench restart` (không migrate, không build). Tab `/ns` đang mở thì tải lại trang (F5) mới
+  có ô tìm.
+
 ### Bản in phiếu KHOÁN: đủ như web + bảng kê sản lượng từng ngày (03/12/2026)
 
 Yêu cầu: "cập nhật mẫu in phiếu lương công khoán: địa chỉ công ty Đường An Lưu, Cụm công nghiệp Cẩm Thượng, phường

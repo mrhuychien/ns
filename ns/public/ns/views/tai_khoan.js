@@ -2,7 +2,7 @@
 // khoá, gỡ, in thẻ. Quyền thật ở server: xem = HR User trở lên; sửa = HR Manager (CTX.isManager chỉ để ẩn nút).
 import { ns } from '../lib/api.js';
 import { skeleton, emptyState } from '../lib/dom.js';
-import { escapeHtml as esc, formatNumber } from '../lib/format.js';
+import { escapeHtml as esc, formatNumber, khongDau } from '../lib/format.js';
 import { replaceQuery } from '../lib/router.js';
 import { paged } from '../components/table.js';
 import { tkHtml, tkHoSoHtml, tkNutHtml, ganNutTaiKhoan, taoHangLoat, coQuyenSua } from '../components/tai_khoan.js';
@@ -12,7 +12,6 @@ const LOC = [['', 'Tất cả'], ['chua', 'Chưa có tài khoản'], ['co', 'Đ�
     ['lech', 'Gắn lệch tài khoản']];
 const TT = { Active: 'Đang làm', Inactive: 'Tạm nghỉ', Suspended: 'Tạm đình chỉ', Left: 'Đã nghỉ' };
 const bpLabel = (d) => (d === '__none__' ? 'Chưa có bộ phận' : d || 'Mọi bộ phận');
-const khongDau = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
 export async function render({ container, query = {}, setHeader }) {
     setHeader('Tài khoản xem lương');

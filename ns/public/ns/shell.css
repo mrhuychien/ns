@@ -389,6 +389,12 @@ button.ns-pl-lich-o.ns-pl-lich-canh { background: #fffbeb; border-color: #fcd34d
 /* Bảng lương tháng: nhập Ngày sản xuất, chọn dòng để in / duyệt (01/12/2026) */
 .ns-app .ns-luong-xl { align-items: flex-end; gap: .5rem .75rem; flex-wrap: wrap; }
 .ns-app .ns-luong-gian { flex: 1; }
+/* Bảng lương tháng — ô tìm tên: không co dưới 200px (xuống dòng riêng trên điện thoại), không phình quá 340px trên màn rộng */
+.ns-app .ns-luong-tim { flex: 1 1 220px; max-width: 340px; }
+.ns-app .ns-luong-tim-tt { font-size: .85rem; color: var(--ns-text-3); margin: 0 0 .5rem; overflow-wrap: anywhere; }
+/* màn rộng: ô tìm + hai ô lọc + nút xuất nằm chung một hàng (thêm ô tìm mà bảng không bị đẩy xuống); điện thoại: mỗi ô một hàng như cũ */
+@media (min-width: 721px) { .ns-app .ns-luong-loc select.ns-input { width: auto; flex: 0 1 200px; min-width: 150px; } }
+@media (max-width: 720px) { .ns-app .ns-luong-tim { max-width: none; flex-basis: 100%; } }
 .ns-app .ns-luong-chk { display: inline-flex; align-items: center; gap: .35rem; font-size: .85rem; color: var(--ns-text-2); padding-bottom: .55rem; }
 .ns-app .ns-nsx-tong { width: 7rem; }
 .ns-app .ns-table input.ns-nsx { width: 4.2rem; min-height: 0; padding: .2rem .35rem; text-align: right; font-variant-numeric: tabular-nums; }

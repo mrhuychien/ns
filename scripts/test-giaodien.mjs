@@ -1580,6 +1580,154 @@ try {
             gon(await ql.p.textContent('#cl-tk .ns-tk-lech')).includes('tq@cty.vn') && !!(await ql.p.$('#cl-tk [data-tk-gan="HR-EMP-00022"]')));
         await ql.ctx.close();
     }
+    console.log('\n-- bảng lương tháng: 🔍 tìm theo tên / mã nhân viên ngay trên bảng (08/12/2026) --');
+    await seed();
+    await fetch(`${GOCURL}/__test/thong`);
+    {
+        const BA = ['Phạm Không Số', 'Trần Văn Bình', 'Đào Quang Thông'];
+        const AN12 = 'PL-2026-12-HR-EMP-00001'; const TH12 = 'PL-2026-12-HR-EMP-00078';
+        const ten = (pg) => pg.$$eval('#l-body tbody tr', (tr) => tr.map((r) => r.cells[2].querySelector('a').textContent.trim()));
+        // fill() bắn sự kiện input → bảng vẽ lại ngay; chờ thêm một nhịp cho paged gắn xong sự kiện của các ô tick / nút
+        const go = async (pg, chu) => { await pg.fill('#l-q', chu); await pg.evaluate(() => new Promise((r) => setTimeout(r, 0))); };
+        const goiBang = async () => (await goi()).filter((x) => x.method === 'ns.api.luong.bang').length;
+        const so = (pg, sel) => pg.$$eval(`#l-body ${sel} td.ns-num`, (td) => td.map((x) => x.textContent.trim() || '0'));
+        const bang = (a) => JSON.stringify(a);
+        const { ctx, p } = await moTrang('ql@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/ns#/luong?t=11&n=2026&loai=nhat`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-xem="PLC-0078"]');
+        kiem('mở bảng: có ô tìm (trống, có gợi ý), đủ 3 người, chưa có dòng "Tìm …"',
+            (await p.inputValue('#l-q')) === '' && (await p.getAttribute('#l-q', 'placeholder')) === 'Tìm tên / mã nhân viên'
+            && bang(await ten(p)) === bang(BA) && !(await p.isVisible('#l-tim-tt')), bang(await ten(p)));
+        const hang = await p.evaluate(() => ['#l-q', '#l-bp', '#l-tt', '#l-xlsx'].map((x) => Math.round(document.querySelector(x).getBoundingClientRect().top + document.querySelector(x).getBoundingClientRect().height / 2)));
+        kiem('màn rộng 1280px: ô tìm + lọc bộ phận + lọc trạng thái + Xuất Excel nằm CHUNG một hàng (thêm ô tìm không đẩy bảng xuống)',
+            Math.max(...hang) - Math.min(...hang) <= 3, bang(hang));
+        const kpi0 = gon(await p.textContent('#l-kpi')); const n0 = await goiBang(); const tong0 = await so(p, 'tfoot');
+        await go(p, 'thong');
+        kiem('gõ "thong" (không dấu, chữ thường) → chỉ còn Đào Quang Thông', bang(await ten(p)) === bang(['Đào Quang Thông']), bang(await ten(p)));
+        kiem('… dòng báo ngay trên bảng: tìm gì, mấy / mấy người, có lối bỏ tìm',
+            gon(await p.textContent('#l-tim-tt')) === 'Tìm “thong”: 1 / 3 người · ✕ Bỏ tìm' && await p.isVisible('#l-tim-xoa'), gon(await p.textContent('#l-tim-tt')));
+        const tong1 = await so(p, 'tfoot');
+        kiem('… dòng TỔNG cộng ĐÚNG các dòng tìm thấy (= số của riêng Thông, khác tổng cả bảng)',
+            gon(await p.textContent('#l-body tfoot .ns-sticky')) === 'TỔNG (1)' && bang(tong1) === bang(await so(p, 'tbody tr'))
+            && bang(tong1) !== bang(tong0) && tong1.some((x) => x !== '0'), bang(tong1));
+        kiem('… nút hàng loạt chỉ đếm phiếu tìm thấy: In 1 phiếu; Duyệt 0 phiếu nháp → TẮT (phiếu nháp của Bình đang ẩn không bị đụng)',
+            gon(await p.textContent('#l-in')) === '🖨️ In 1 phiếu' && gon(await p.textContent('#l-duyet')) === '✅ Duyệt 0 phiếu nháp'
+            && await p.isDisabled('#l-duyet'), gon(await p.textContent('#l-duyet')));
+        kiem('… thẻ số liệu phía trên vẫn là CẢ THÁNG (không đổi theo ô tìm); gõ tìm không gọi máy chủ; địa chỉ nhớ chữ đang tìm',
+            gon(await p.textContent('#l-kpi')) === kpi0 && (await goiBang()) === n0 && new URL(p.url()).hash.endsWith('&q=thong'), p.url());
+        {
+            const [tab] = await Promise.all([ctx.waitForEvent('page'), p.click('#l-in')]);
+            kiem('… bấm In khi không tick: chỉ in phiếu tìm thấy', tab.url() === `${GOCURL}/inphieuluong?loai=nhat&names=PLC-0078&kho=a4`, tab.url());
+            await tab.close();
+        }
+        const ra = {};
+        for (const chu of ['THÔNG', 'Đào', 'dao  quang', '  bình ', 'Tran van', '00002', 'hr-emp-00078', 'ô', 'quang dao']) { await go(p, chu); ra[chu] = (await ten(p)).join('+'); }
+        kiem('có dấu / chữ hoa / thừa khoảng trắng / một phần tên / mã nhân viên đều ra đúng người; gõ ngược thứ tự tên thì không',
+            bang(ra) === bang({ 'THÔNG': 'Đào Quang Thông', 'Đào': 'Đào Quang Thông', 'dao  quang': 'Đào Quang Thông', '  bình ': 'Trần Văn Bình',
+                'Tran van': 'Trần Văn Bình', '00002': 'Trần Văn Bình', 'hr-emp-00078': 'Đào Quang Thông', 'ô': 'Phạm Không Số+Đào Quang Thông', 'quang dao': '' }), bang(ra));
+        await go(p, 'xyz');
+        kiem('không ai khớp: nói rõ đang tìm gì trong mấy người (không phải bảng trống); In 0 phiếu → tắt',
+            gon(await p.textContent('#l-body .ns-empty-title')) === 'Không có nhân viên nào khớp “xyz” trong 3 người đang xem'
+            && gon(await p.textContent('#l-tim-tt')).startsWith('Tìm “xyz”: 0 / 3 người') && await p.isDisabled('#l-in'), gon(await p.textContent('#l-body')));
+        await p.click('#l-tim-xoa');
+        kiem('bấm ✕ Bỏ tìm → đủ 3 người, ô tìm trống + con trỏ về ô tìm, địa chỉ hết q, dòng "Tìm …" ẩn, TỔNG về cả bảng',
+            bang(await ten(p)) === bang(BA) && (await p.inputValue('#l-q')) === '' && (await p.evaluate(() => document.activeElement.id)) === 'l-q'
+            && !p.url().includes('q=') && !(await p.isVisible('#l-tim-tt')) && bang(await so(p, 'tfoot')) === bang(tong0), p.url());
+        await p.click('#l-q');
+        await p.keyboard.type('bình', { delay: 40 });
+        kiem('gõ từng phím: ô tìm giữ con trỏ và đủ chữ (bảng vẽ lại không dựng lại ô tìm)',
+            (await p.inputValue('#l-q')) === 'bình' && (await p.evaluate(() => document.activeElement.id)) === 'l-q' && bang(await ten(p)) === bang(['Trần Văn Bình']));
+        await go(p, '<img src=x onerror="window.nsXss=1">');
+        await p.waitForTimeout(150);
+        kiem('gõ mã HTML vào ô tìm: hiện nguyên văn, không chạy',
+            (await p.evaluate(() => window.nsXss)) === undefined && !(await p.$('#l-tim-tt img, #l-body img'))
+            && gon(await p.textContent('#l-tim-tt')).includes('<img src=x') && gon(await p.textContent('#l-body .ns-empty-title')).includes('<img src=x'));
+
+        // tick + tìm: tick của dòng bị ẩn thì bỏ — nút hàng loạt chỉ tác động phiếu đang thấy
+        await go(p, '');
+        await p.check('[data-chon="PLC-0011"]'); await p.check('[data-chon="PLC-0078"]');
+        kiem('tick Bình + Thông → Đã chọn 2 phiếu', gon(await p.textContent('#l-chon-tt')).startsWith('Đã chọn 2 phiếu') && gon(await p.textContent('#l-in')) === '🖨️ In 2 phiếu');
+        await go(p, 'binh');
+        kiem('… rồi tìm "binh": chỉ còn 1 phiếu được chọn (dòng Thông ẩn → tick của Thông bỏ), In 1 phiếu, Duyệt 1 phiếu nháp',
+            gon(await p.textContent('#l-chon-tt')).startsWith('Đã chọn 1 phiếu') && gon(await p.textContent('#l-in')) === '🖨️ In 1 phiếu'
+            && gon(await p.textContent('#l-duyet')) === '✅ Duyệt 1 phiếu nháp' && await p.isChecked('[data-chon="PLC-0011"]'));
+        await p.click('#l-duyet');
+        await p.waitForSelector('.ns-modal-content [data-ok]');
+        kiem('… Duyệt khi đang tìm: hỏi lại đúng 1 phiếu của Bình', gon(await p.textContent('.ns-modal-content')).includes('Duyệt 1 phiếu — tổng thực nhận 2.160.000 đ.'),
+            gon(await p.textContent('.ns-modal-content')));
+        await p.click('.ns-modal-content [data-ns-close]');
+        await go(p, '');
+        kiem('… bỏ tìm: Thông hiện lại nhưng KHÔNG còn tick (không có phiếu "được chọn ngầm")',
+            !(await p.isChecked('[data-chon="PLC-0078"]')) && await p.isChecked('[data-chon="PLC-0011"]') && gon(await p.textContent('#l-chon-tt')).startsWith('Đã chọn 1 phiếu'));
+        await p.uncheck('[data-chon="PLC-0011"]');
+
+        // tìm + lọc trạng thái + đổi tab + tải lại trang
+        await go(p, 'thong');
+        await p.selectOption('#l-tt', 'nhap');
+        kiem('tìm "thong" + lọc Nháp: phiếu của Thông đã duyệt → không khớp, nói rõ "trong 1 người đang xem" (chỉ Bình là nháp)',
+            gon(await p.textContent('#l-body .ns-empty-title')) === 'Không có nhân viên nào khớp “thong” trong 1 người đang xem', gon(await p.textContent('#l-body')));
+        await p.selectOption('#l-tt', '');
+        kiem('… bỏ lọc trạng thái: ô tìm vẫn giữ → lại 1 dòng Thông', bang(await ten(p)) === bang(['Đào Quang Thông']) && (await p.inputValue('#l-q')) === 'thong');
+        await p.click('[data-loai="khoan"]');
+        await p.waitForSelector('[data-xem="PL-2026-11-HR-EMP-00078"]');
+        kiem('sang tab Công khoán: ô tìm giữ nguyên, bảng khoán cũng chỉ còn Thông (1 / 3 người)',
+            (await p.inputValue('#l-q')) === 'thong' && bang(await ten(p)) === bang(['Đào Quang Thông']) && gon(await p.textContent('#l-tim-tt')).startsWith('Tìm “thong”: 1 / 3 người')
+            && !(await p.$('[data-xem="PL-2026-11-HR-EMP-00001"]')), bang(await ten(p)));
+        await p.check('[data-chon="PL-2026-11-HR-EMP-00078"]');
+        kiem('… Huỷ duyệt vẫn chỉ theo dòng được tick trong các dòng tìm thấy', gon(await p.textContent('#l-huy-duyet')) === '↩ Huỷ duyệt 1 phiếu đã chọn');
+        await p.goto(`${GOCURL}/ns#/luong?t=12&n=2026&loai=khoan&q=${encodeURIComponent('Thị An')}`, { waitUntil: 'domcontentloaded' });
+        await p.reload({ waitUntil: 'domcontentloaded' });
+        await p.waitForSelector(`[data-xem="${AN12}"]`);
+        kiem('mở lại bằng địa chỉ có q (tải lại trang): ô tìm điền sẵn, bảng đã lọc',
+            (await p.inputValue('#l-q')) === 'Thị An' && bang(await ten(p)) === bang(['Nguyễn Thị An']) && !(await p.$(`[data-xem="${TH12}"]`)), bang(await ten(p)));
+        kiem('… tháng 12 khoán có 2 phiếu nháp nhưng đang tìm An → Duyệt 1 phiếu nháp', gon(await p.textContent('#l-duyet')) === '✅ Duyệt 1 phiếu nháp');
+        const goiXLt = async (m) => (await goi()).filter((x) => x.method === `ns.api.xu_ly_luong.${m}`);
+        const tg0 = (await goiXLt('tinh_lai_gia')).length;
+        await p.click('#l-tinh-gia');
+        await p.waitForSelector('#l-tg-tom');
+        let g = await goiXLt('tinh_lai_gia');
+        kiem('… 💱 Tính lại giá không tick: chỉ gửi phiếu tìm thấy (của An)', g.length === tg0 + 1 && bang(g[g.length - 1].args.names) === bang([AN12]), bang(g[g.length - 1]));
+        await p.click('.ns-modal-content [data-ns-close]');
+        const ns0 = (await goiXLt('ngay_san_xuat')).length;
+        const dbTh = async () => (await (await fetch(`${GOCURL}/__test/db?dt=${encodeURIComponent('SX Phieu Luong')}&name=${TH12}`)).json()).ngay_san_xuat;
+        const thTruoc = await dbTh();
+        await p.fill('#l-nsx', '25');
+        await p.uncheck('#l-nsx-trong');
+        await p.click('#l-nsx-ap');
+        await p.waitForSelector('.ns-modal-content [data-ok]');
+        kiem('… "Ghi cho phiếu nháp đang xem": hỏi lại đúng 1 phiếu', gon(await p.textContent('.ns-modal-content')).includes('Ghi Ngày sản xuất = 25 cho 1 phiếu nháp'), gon(await p.textContent('.ns-modal-content')));
+        await p.click('.ns-modal-content [data-ok]');
+        await p.waitForFunction((n) => document.querySelector(`[data-nsx="${n}"]`)?.value === '25', AN12);
+        g = await goiXLt('ngay_san_xuat');
+        kiem('… chỉ ghi phiếu của An; phiếu nháp của Thông (đang ẩn) giữ nguyên ngày SX cũ',
+            g.length === ns0 + 1 && bang(g[g.length - 1].args.names) === bang([AN12]) && Number(thTruoc) !== 25 && (await dbTh()) === thTruoc, bang({ g: g[g.length - 1], thTruoc, thSau: await dbTh() }));
+        kiem('… bảng tải lại sau khi ghi: vẫn đang lọc theo ô tìm', (await p.inputValue('#l-q')) === 'Thị An' && bang(await ten(p)) === bang(['Nguyễn Thị An']));
+        await chup(p, 'hr-bang-luong-tim');
+        await ctx.close();
+
+        // HR User (không phải quản trị viên) + màn điện thoại 360px
+        const hr = await moTrang('hr@x', { w: 360, h: 740 });
+        await hr.p.goto(`${GOCURL}/ns#/luong?t=11&n=2026&loai=nhat`, { waitUntil: 'domcontentloaded' });
+        await hr.p.waitForSelector('[data-xem="PLC-0078"]');
+        await go(hr.p, 'thông');
+        const o = await hr.p.$eval('#l-q', (x) => { const r = x.getBoundingClientRect(); return { rong: Math.round(r.width), trai: Math.round(r.left), phai: Math.round(r.right) }; });
+        kiem('HR User trên điện thoại 360px: tìm được, không có nút Duyệt, ô tìm nằm trọn màn (rộng ≥ 280px), trang không kéo ngang',
+            bang(await ten(hr.p)) === bang(['Đào Quang Thông']) && !(await hr.p.$('#l-duyet')) && gon(await hr.p.textContent('#l-in')) === '🖨️ In 1 phiếu'
+            && o.rong >= 280 && o.trai >= 0 && o.phai <= 360 && (await tranNgang(hr.p)) <= 0, bang({ o, tran: await tranNgang(hr.p) }));
+        await chup(hr.p, 'hr-bang-luong-tim-360');
+        await hr.p.setViewportSize({ width: 600, height: 800 });
+        const r6 = await hr.p.evaluate(() => ['#l-q', '#l-bp'].map((x) => Math.round(document.querySelector(x).getBoundingClientRect().width)));
+        kiem('màn hẹp 600px: ô tìm rộng bằng ô lọc bên dưới (không bị bó 340px lệch hàng)', Math.abs(r6[0] - r6[1]) <= 2 && r6[0] > 500, bang(r6));
+        // màn Tài khoản xem lương dùng chung hàm bỏ dấu (chuyển về lib/format.js) — vẫn tìm được
+        await hr.p.setViewportSize({ width: 1280, height: 900 });
+        await hr.p.goto(`${GOCURL}/ns#/tai-khoan`, { waitUntil: 'domcontentloaded' });
+        await hr.p.waitForSelector('[data-emp="HR-EMP-00002"]');
+        await hr.p.fill('#tk-q', 'BINH');
+        await hr.p.waitForFunction(() => document.querySelectorAll('#tk-body [data-emp]').length === 1);
+        kiem('màn Tài khoản xem lương: ô tìm vẫn chạy sau khi dùng chung hàm bỏ dấu',
+            bang(await hr.p.$$eval('#tk-body [data-emp]', (x) => x.map((y) => y.dataset.emp))) === bang(['HR-EMP-00002']));
+        await hr.ctx.close();
+    }
     await seed();
 } catch (e) {
     hong += 1;

@@ -59,3 +59,9 @@ export function thangLabel(t, n) { return `T${t}/${n}`; }
 export function initials(name) {
     return String(name || '').trim().split(/\s+/).slice(-2).map((p) => p[0] || '').join('').toUpperCase();
 }
+
+/** Bỏ dấu tiếng Việt + chữ thường + gộp khoảng trắng — để tìm tên: gõ "thong", "THÔNG" hay "Thông" đều ra "Đào Quang Thông". */
+export function khongDau(s) {
+    return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+        .toLowerCase().replace(/\s+/g, ' ').trim();
+}
