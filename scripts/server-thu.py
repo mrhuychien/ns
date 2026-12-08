@@ -374,6 +374,10 @@ class H(BaseHTTPRequestHandler):
                 else:
                     F.CONF[k] = int(v)
             return self._gui(200, json.dumps(F.CONF), "application/json")
+        if p == "/__test/sua":                    # sửa thẳng ô SỐ của một bản ghi: /__test/sua?dt=…&name=…&<ô>=<số>
+            d = F.DB[q.pop("dt")][q.pop("name")]
+            d.update({k: int(v) for k, v in q.items()})
+            return self._gui(200, "ok")
         if p == "/__test/db":
             return self._gui(200, json.dumps(F.DB.get(q["dt"], {}).get(q["name"]), default=str), "application/json")
         if p in ("/ns", "/phieuluong"):

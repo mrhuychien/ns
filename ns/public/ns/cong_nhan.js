@@ -6,19 +6,25 @@
 //
 // Chọn tháng: ‹ › hoặc danh sách; tháng đang xem ghi lên địa chỉ (#2026-10) để tải lại / gửi link vẫn đúng tháng.
 //
+// Nút "Nạp dữ liệu" (08/12/2026): trang giữ phiếu đã tải trong bộ nhớ (st.cache) nên phòng lương vừa sửa / vừa duyệt
+// thì công nhân không thấy nếu không tải lại cả trang — mà trên điện thoại (nhất là mở từ màn hình chính) không ai
+// biết kéo để tải lại. Nút hỏi lại máy chủ CẢ danh sách tháng (có thể vừa có tháng mới, "Tạm tính" vừa thành đã duyệt)
+// lẫn phiếu của tháng đang xem, GIỮ nguyên tháng đang xem; lỗi mạng thì báo và để nguyên số đang hiện.
+//
 // Thẻ đăng nhập in QR /phieuluong?the=<mã NV chủ thẻ>. Máy hay đang đăng nhập sẵn tài khoản khác (phòng nhân sự quét
 // thử thẻ trên máy mình) → server vẽ màn báo + nút [data-cn-dang-xuat]; đăng xuất xong về /login và quay lại ĐÚNG thẻ.
 import { call } from './lib/api.js';
 import { escapeHtml as esc, formatNumber } from './lib/format.js';
 import { phieuLuongHtml } from './components/phieu_luong.js';
 
-const BUILD = 'ns-cn7'; // PHẢI khớp SHELL_BUILD trong www/phieuluong.py
+const BUILD = 'ns-cn8'; // PHẢI khớp SHELL_BUILD trong www/phieuluong.py
 const CTX = window.NS_CONTEXT || {};
 window.NS_CN = { build: BUILD };
 console.log(`[NS] cong_nhan build=${BUILD}`);
 
 const view = document.getElementById('cn-view');
-const st = { thang: [], i: 0, cache: new Map(), info: null };
+const st = { thang: [], i: 0, cache: new Map(), info: null, dot: 0, dangNap: false, napLuc: '' };
+const NUT_NAP = '🔄 Nạp dữ liệu';
 const khoa = (x) => `${x.nam}-${String(x.thang).padStart(2, '0')}`;
 const thamSo = (a = {}) => (CTX.xemThay ? { ...a, employee: CTX.employee } : a);
 
@@ -100,6 +106,7 @@ function veKhung() {
             <select class="ns-input ns-cn-chon" id="cn-chon" aria-label="Chọn tháng">${st.thang.map((t, i) => `<option value="${i}" ${i === st.i ? 'selected' : ''}>${t.tam_tinh ? `Tạm tính T${t.thang}/${t.nam}` : `Tháng ${t.thang}/${t.nam}`}</option>`).join('')}</select>
             <button class="ns-icon-btn ns-cn-toi" id="cn-toi" aria-label="Tháng sau" ${st.i <= 0 ? 'disabled' : ''}>›</button>
         </div>
+        ${hangNap()}
         <div id="cn-phieu" class="ns-card ns-cn-phieu" aria-live="polite"><div class="ns-skeleton" style="height:220px"></div></div>
         <div class="ns-cn-chan">Thắc mắc về lương: liên hệ phòng nhân sự. ${st.info && st.info.xem_nhap
         ? 'Phiếu chưa duyệt ghi “Tạm tính” — số còn có thể thay đổi.' : 'Phiếu chỉ hiện sau khi phòng lương duyệt.'}${khoanTu(st.info)}</div>`;
@@ -107,7 +114,63 @@ function veKhung() {
     view.querySelector('#cn-lui').onclick = () => chon(st.i + 1);
     view.querySelector('#cn-toi').onclick = () => chon(st.i - 1);
     view.querySelector('#cn-chon').onchange = (e) => chon(Number(e.target.value));
-    taiPhieu(x);
+    ganNap();
+    return taiPhieu(x);
+}
+
+/** Hàng nút "Nạp dữ liệu" + giờ nạp gần nhất (để biết đã nạp xong dù số không đổi). */
+function hangNap() {
+    return `<div class="ns-cn-nap"><span class="ns-cn-nap-luc" id="cn-nap-luc" aria-live="polite">${esc(st.napLuc)}</span>
+        <button class="ns-btn ns-cn-nap-nut" id="cn-nap" ${st.dangNap ? 'disabled' : ''}>${st.dangNap ? 'Đang nạp…' : NUT_NAP}</button></div>`;
+}
+
+function ganNap() {
+    const nut = view.querySelector('#cn-nap');
+    if (nut) nut.onclick = napLai;
+}
+
+/** Đặt lại nút + dòng giờ nạp theo trạng thái hiện tại (khung có thể vừa được vẽ lại). */
+function veNap() {
+    const nut = view.querySelector('#cn-nap');
+    if (nut) { nut.disabled = st.dangNap; nut.textContent = st.dangNap ? 'Đang nạp…' : NUT_NAP; }
+    const o = view.querySelector('#cn-nap-luc');
+    if (o) o.textContent = st.napLuc;
+}
+
+/**
+ * Hỏi lại máy chủ danh sách tháng + phiếu tháng đang xem. Nút tắt ("Đang nạp…") tới khi phiếu vẽ xong.
+ * Danh sách tháng lỗi → báo, GIỮ nguyên những gì đang hiện. Phiếu lỗi → ô phiếu ghi lỗi, không ghi giờ nạp.
+ */
+async function napLai() {
+    if (st.dangNap) return;
+    st.dangNap = true;
+    veNap();
+    let d;
+    try {
+        d = await call('ns.api.cong_nhan.cac_thang', thamSo());
+    } catch (e) {
+        st.dangNap = false;
+        veNap();
+        toast(`Chưa nạp được dữ liệu mới: ${e.message}`);
+        return;
+    }
+    st.dot += 1;                 // lượt tải phiếu đang dở của dữ liệu cũ: bỏ kết quả
+    st.cache.clear();
+    st.napLuc = '';
+    const dang = st.thang[st.i] ? khoa(st.thang[st.i]) : location.hash.replace('#', '');
+    let ok;
+    try {
+        ok = await hien(d, dang);
+    } finally {
+        st.dangNap = false;
+    }
+    // tháng đang xem không còn trên máy chủ → đã về tháng mới nhất: địa chỉ đổi theo, tải lại trang không lạc
+    if (st.thang[st.i] && khoa(st.thang[st.i]) !== dang) history.replaceState(null, '', `${location.pathname}${location.search}#${khoa(st.thang[st.i])}`);
+    if (ok !== false) {          // false = phiếu tháng đang xem tải lỗi (ô phiếu đã ghi lỗi): chưa nạp trọn
+        const g = new Date();
+        st.napLuc = `Đã nạp lúc ${String(g.getHours()).padStart(2, '0')}:${String(g.getMinutes()).padStart(2, '0')}`;
+    }
+    veNap();
 }
 
 function chon(i) {
@@ -130,23 +193,46 @@ function tongCacPhieu(ds) {
         Tổng thực nhận${tam ? ' (tạm tính)' : ''}: <b>${esc(formatNumber(tong))} đ</b></span></div>`;
 }
 
+/** Tải + vẽ phiếu của tháng `x`. Trả false nếu tải lỗi (ô phiếu ghi lỗi), true nếu đã vẽ, undefined nếu bị bỏ. */
 async function taiPhieu(x) {
     const k = khoa(x);
+    const dot = st.dot;
     const o = view.querySelector('#cn-phieu');
     let d = st.cache.get(k);
     if (!d) {
         try {
             d = await call('ns.api.cong_nhan.phieu', thamSo({ thang: x.thang, nam: x.nam }));
         } catch (e) {
+            if (dot !== st.dot) return undefined;
             if (khoa(st.thang[st.i]) === k) o.innerHTML = `<div class="ns-risk-bar">${esc(e.message)}</div>`;
-            return;
+            return false;
         }
+        if (dot !== st.dot) return undefined; // vừa bấm Nạp dữ liệu: kết quả này là của lượt hỏi cũ
         st.cache.set(k, d);
     }
-    if (khoa(st.thang[st.i]) !== k) return; // đã chuyển tháng khác trong lúc chờ
+    if (khoa(st.thang[st.i]) !== k) return undefined; // đã chuyển tháng khác trong lúc chờ
     o.innerHTML = d.phieu.length
         ? tongCacPhieu(d.phieu) + d.phieu.map((p) => phieuLuongHtml(p, { congNhan: true, xemThay: !!CTX.xemThay })).join('')
         : '<div class="ns-empty"><div class="ns-empty-icon">🧾</div><div class="ns-empty-title">Tháng này chưa có phiếu</div></div>';
+    return true;
+}
+
+/** Vẽ trang theo danh sách tháng `d` của máy chủ; `uuTien` = tháng muốn đứng lại ("2026-11"), không còn thì tháng mới nhất. */
+function hien(d, uuTien) {
+    st.info = d;
+    st.thang = d.thang || [];
+    if (!st.thang.length) {
+        view.innerHTML = `${thanhXemThay()}<div class="ns-empty" style="padding-top:2.5rem"><div class="ns-empty-icon">🧾</div>
+            <div class="ns-empty-title">Chưa có phiếu lương nào${CTX.xemThay ? ' (kể cả tạm tính)' : ''}</div>
+            <div>${d.xem_nhap ? 'Phiếu lương hiện ở đây khi phòng lương lập phiếu tháng.' : 'Phiếu lương hiện ở đây sau khi phòng lương duyệt.'}${khoanTu(d)}</div></div>
+            ${hangNap()}`;
+        view.querySelectorAll('[data-cn-dang-xuat]').forEach((b) => { b.onclick = dangXuat; });
+        ganNap();
+        return true;
+    }
+    const i = st.thang.findIndex((x) => khoa(x) === uuTien);
+    st.i = i >= 0 ? i : 0;
+    return veKhung();
 }
 
 async function batDau() {
@@ -155,23 +241,12 @@ async function batDau() {
     try {
         d = await call('ns.api.cong_nhan.cac_thang', thamSo());
     } catch (e) {
-        view.innerHTML = `${thanhXemThay()}<div class="ns-risk-bar">${esc(e.message)}</div>`;
+        view.innerHTML = `${thanhXemThay()}<div class="ns-risk-bar">${esc(e.message)}</div>${hangNap()}`;
         view.querySelectorAll('[data-cn-dang-xuat]').forEach((b) => { b.onclick = dangXuat; });
+        ganNap();                // mất mạng lúc mở trang: bấm Nạp dữ liệu để thử lại, khỏi tải lại cả trang
         return;
     }
-    st.info = d;
-    st.thang = d.thang || [];
-    if (!st.thang.length) {
-        view.innerHTML = `${thanhXemThay()}<div class="ns-empty" style="padding-top:2.5rem"><div class="ns-empty-icon">🧾</div>
-            <div class="ns-empty-title">Chưa có phiếu lương nào${CTX.xemThay ? ' (kể cả tạm tính)' : ''}</div>
-            <div>${d.xem_nhap ? 'Phiếu lương hiện ở đây khi phòng lương lập phiếu tháng.' : 'Phiếu lương hiện ở đây sau khi phòng lương duyệt.'}${khoanTu(d)}</div></div>`;
-        view.querySelectorAll('[data-cn-dang-xuat]').forEach((b) => { b.onclick = dangXuat; });
-        return;
-    }
-    const h = location.hash.replace('#', '');
-    const i = st.thang.findIndex((x) => khoa(x) === h);
-    st.i = i >= 0 ? i : 0;
-    veKhung();
+    hien(d, location.hash.replace('#', ''));
 }
 
 batDau();
