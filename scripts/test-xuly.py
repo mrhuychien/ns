@@ -287,5 +287,71 @@ F.bang("DocType")["SalaryDay"]["module"] = "NS"
 src = open(os.path.join(F.GOC, "ns", "public", "ns", "lib", "api.js"), encoding="utf-8").read()
 kiem("client gọi đúng method có thật: xu_ly_luong.huy_duyet", "ns.api.xu_ly_luong.huy_duyet" in src and callable(XL.huy_duyet))
 
+print("\n-- tính lại giá phiếu khoán nháp theo bảng đơn giá (08/12/2026) — ns kiểm quyền rồi gọi app sx --")
+import types  # noqa: E402
+
+du_lieu()
+F.them("SX Phieu Luong", "PL-G1", employee="K1", thang=11, nam=2026, docstatus=0, luong_thuc_nhan=1_000_000)
+GOI_SX = []
+KQ_SX = {"ghi": False, "so_xet": 1, "phieu": [{"name": "PL-G1", "chenh": 34000.0}], "tong_chenh": 34000}
+
+
+def _sx_co(co_ham=True):
+    for g in ("sx", "sx.api"):
+        m = types.ModuleType(g)
+        m.__path__ = []
+        sys.modules[g] = m
+    m = types.ModuleType("sx.api.tinhlaigia")
+    if co_ham:
+        m.tinh_lai = lambda names, ghi=False, chenh=None: (GOI_SX.append((names, ghi, chenh)), dict(KQ_SX, ghi=ghi))[1]
+    sys.modules["sx.api.tinhlaigia"] = m
+
+
+def _sx_khong():
+    for g in ("sx.api.tinhlaigia", "sx.api", "sx"):
+        sys.modules.pop(g, None)
+
+
+_sx_co()
+for u in ("Guest", "cn@x", "hr@x"):
+    F.dang_nhap(u)
+    kiem(f"{u}: KHÔNG tính lại giá được — kể cả chỉ xem trước (chỉ quản trị viên)",
+         isinstance(loi(lambda: XL.tinh_lai_gia(["PL-G1"])), F.PermissionError)
+         and isinstance(loi(lambda: XL.tinh_lai_gia(["PL-G1"], 1, 34000)), F.PermissionError) and GOI_SX == [])
+F.dang_nhap("ql@x")
+r = XL.tinh_lai_gia('["PL-G1", " PL-G1 ", "PL-G2", ""]')
+kiem("quản trị viên xem trước: gọi sx với danh sách tên đã gọn (bỏ trùng / rỗng), ghi=False, không kèm số",
+     GOI_SX == [(["PL-G1", "PL-G2"], False, None)] and r == dict(KQ_SX, ghi=False), str(GOI_SX))
+GOI_SX.clear()
+XL.tinh_lai_gia(["PL-G1"], "0")
+XL.tinh_lai_gia(["PL-G1"], "1", "34000")
+kiem('ghi="0" (chuỗi từ HTTP) vẫn là XEM TRƯỚC; ghi="1" mới ghi và chuyển nguyên số đã xem sang sx',
+     GOI_SX == [(["PL-G1"], False, None), (["PL-G1"], True, "34000")], str(GOI_SX))
+GOI_SX.clear()
+e = loi(lambda: XL.tinh_lai_gia([]))
+kiem("không chọn phiếu nào → báo, không gọi sx", e is not None and "Chưa chọn phiếu" in str(e) and GOI_SX == [])
+e = loi(lambda: XL.tinh_lai_gia([f"PL-{i}" for i in range(501)], 1, 0))
+kiem("quá 500 phiếu một lượt → báo, không gọi sx", e is not None and "tối đa 500" in str(e) and GOI_SX == [])
+_sx_co(co_ham=False)
+e = loi(lambda: XL.tinh_lai_gia(["PL-G1"]))
+kiem("app sx bản cũ (chưa có tinh_lai) → báo rõ cần cập nhật sx (D251), không tự tính bằng luật riêng",
+     e is not None and "D251" in str(e) and "cập nhật app sx" in str(e))
+_sx_khong()
+e = loi(lambda: XL.tinh_lai_gia(["PL-G1"]))
+kiem("site không có app sx trong tiến trình → cùng lời báo, không nổ ImportError ra ngoài",
+     e is not None and "D251" in str(e) and not isinstance(e, ImportError))
+_sx_co()
+bang_khoan = F.DB.pop("SX Phieu Luong")
+e = loi(lambda: XL.tinh_lai_gia(["PL-G1"]))
+F.DB["SX Phieu Luong"] = bang_khoan
+kiem("site chưa có bảng SX Phieu Luong → báo, không gọi sx", e is not None and "chưa có bảng" in str(e) and GOI_SX == [])
+_sx_khong()
+src = open(os.path.join(F.GOC, "ns", "public", "ns", "lib", "api.js"), encoding="utf-8").read()
+kiem("client gọi đúng method có thật: xu_ly_luong.tinh_lai_gia", "ns.api.xu_ly_luong.tinh_lai_gia" in src and callable(XL.tinh_lai_gia))
+src_py = open(os.path.join(F.GOC, "ns", "api", "xu_ly_luong.py"), encoding="utf-8").read()
+seg = src_py[src_py.index("def tinh_lai_gia"):]
+kiem("tinh_lai_gia: kiểm quyền quản trị TRƯỚC mọi việc khác (kể cả nạp app sx)",
+     seg.index("guard_quan_ly()") < seg.index("_dt(") < seg.index("from sx.api.tinhlaigia"))
+
 print("XULY-OK" if not hong else f"XULY: {hong} HỎNG")
 sys.exit(1 if hong else 0)

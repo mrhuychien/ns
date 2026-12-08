@@ -895,6 +895,140 @@ try {
         await ctx.close();
     }
 
+    console.log('\n-- bảng lương KHOÁN: 💱 Tính lại giá theo bảng đơn giá — xem trước rồi mới ghi (quản trị viên, 08/12/2026) --');
+    await seed();
+    await fetch(`${GOCURL}/__test/thong`);
+    {
+        const A = 'PL-2026-11-HR-EMP-00001'; const T = 'PL-2026-11-HR-EMP-00078';
+        const goiTG = async () => (await goi()).filter((x) => x.method === 'ns.api.xu_ly_luong.tinh_lai_gia');
+        const hr = await moTrang('hr@x', { w: 1280, h: 900 });
+        await hr.p.goto(`${GOCURL}/ns#/luong?t=11&n=2026&loai=khoan`, { waitUntil: 'domcontentloaded' });
+        await hr.p.waitForSelector(`[data-xem="${T}"]`);
+        kiem('HR User: KHÔNG có nút Tính lại giá', !(await hr.p.$('#l-tinh-gia')));
+        await hr.ctx.close();
+
+        const { ctx, p } = await moTrang('ql@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/ns#/luong?t=11&n=2026&loai=nhat`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-xem="PLC-0078"]');
+        kiem('quản trị viên, tab Công nhật: nút Tính lại giá ẨN (chỉ lương khoán có bảng đơn giá)', !(await p.isVisible('#l-tinh-gia')));
+        await p.click('[data-loai="khoan"]');
+        await p.waitForSelector(`[data-xem="${T}"]`);
+        kiem('… sang tab Công khoán: nút hiện', await p.isVisible('#l-tinh-gia'));
+        // bảng giá đổi: TP-SEN 1.200 (Thông đang ghi 1.000, An đang ghi đúng 1.200); TP-TT nay có giá; TP-LA mất giá
+        await fetch(`${GOCURL}/__test/gia?TP-SEN=1200&TP-TT=700&TP-LA=-1`);
+        await p.click('#l-tinh-gia');
+        await p.waitForSelector('#l-tg-tom');
+        let g = await goiTG();
+        kiem('cả hai phiếu còn ĐÃ DUYỆT: không có gì để ghi (không có nút Ghi), nêu phiếu đã duyệt đang lệch giá + chỉ cách (Huỷ duyệt trước)',
+            gon(await p.textContent('#l-tg-tom')) === 'Đã xét 0 phiếu nháp: giá trên phiếu đang khớp bảng đơn giá — không có gì để đổi.'
+            && !(await p.$('#l-tg-ghi')) && gon(await p.textContent('#l-tg-duyet')).includes('1 phiếu ĐÃ DUYỆT đang lệch giá bảng')
+            && gon(await p.textContent('#l-tg-duyet')).includes(`Đào Quang Thông (${T}, +160.000 đ)`) && gon(await p.textContent('#l-tg-duyet')).includes('Huỷ duyệt'),
+            gon(await p.textContent('.ns-modal-body')));
+        kiem('… không tick gì = gửi MỌI phiếu đang xem, ở chế độ xem trước (ghi 0)',
+            g.length === 1 && JSON.stringify([...g[0].args.names].sort()) === JSON.stringify([A, T]) && Number(g[0].args.ghi) === 0, JSON.stringify(g));
+        await p.click('.ns-modal-foot [data-ns-close]');
+        // huỷ duyệt cả hai rồi tính lại
+        await p.check('[data-chon-het]');
+        await p.click('#l-huy-duyet');
+        await p.fill('#l-hd-lydo', 'đổi giá bánh sen từ 01/11');
+        await p.click('#l-hd-ok');
+        await p.waitForSelector('#l-hd-kq');
+        kiem('bảng kết quả huỷ duyệt (khoán) chỉ sang nút 💱 Tính lại giá khi đổi giá', gon(await p.textContent('#l-hd-tiep')).includes('💱 Tính lại giá'));
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.waitForSelector(`[data-duyet="${T}-1"]`);
+        const truoc = JSON.stringify(await db('SX Phieu Luong', `${T}-1`));
+        await p.click('#l-tinh-gia');
+        await p.waitForSelector('#l-tg-ghi');
+        kiem('xem trước: tóm tắt số phiếu + tổng chênh thực nhận, nói rõ CHƯA ghi; nút Ghi nêu số phiếu',
+            gon(await p.textContent('#l-tg-tom')) === 'Sẽ đổi giá trên 1 phiếu nháp — tổng thực nhận +160.000 đ. Chưa ghi gì — xem kỹ rồi bấm Ghi.'
+            && gon(await p.textContent('#l-tg-ghi')) === '💾 Ghi giá mới cho 1 phiếu', gon(await p.textContent('#l-tg-tom')));
+        kiem('… bảng mã hàng: mã · cách làm, giá đang ghi → giá bảng, số lượng, số phiếu, chênh',
+            JSON.stringify(await p.$$eval('#l-tg-ma tbody tr td', (t) => t.map((x) => x.textContent.replace(/\s+/g, ' ').trim())))
+            === JSON.stringify(['Bánh đậu xanh sen · Máy', '1.000', '1.200', '800', '1', '+160.000']));
+        const ng = await p.$$eval(`#l-tg-nguoi tr[data-tg="${T}-1"] td`, (t) => t.map((x) => x.textContent.replace(/\s+/g, ' ').trim()));
+        kiem('… bảng từng người: tên + số phiếu + mã đổi, lương SP / thực nhận cũ → mới, chênh; người không đổi giá (An) không có dòng',
+            ng[0].includes('Đào Quang Thông') && ng[0].includes(`${T}-1`) && ng[0].includes('Bánh đậu xanh sen (Máy) 1.000 → 1.200')
+            && JSON.stringify(ng.slice(1)) === JSON.stringify(['800.000', '960.000', '800.000', '960.000', '+160.000'])
+            && (await p.$$('#l-tg-nguoi tbody tr')).length === 1, JSON.stringify(ng));
+        kiem('… dòng 0 đồng đã có giá → chỉ sang Áp giá của app sx; mã bảng không còn giá → báo giữ nguyên (tên mã có thẻ HTML được thoát)',
+            gon(await p.textContent('#l-tg-no')).includes('Bánh TT · Tay (5 sp)') && gon(await p.textContent('#l-tg-no')).includes('Áp giá')
+            && gon(await p.textContent('#l-tg-mat')).includes('Bánh <i>lạ</i> — đang ghi 1.250 đ, 10 sp, 1 phiếu') && gon(await p.textContent('#l-tg-mat')).includes('Giữ nguyên giá đang ghi')
+            && !(await p.$('#l-tg-mat i')), gon(await p.textContent('#l-tg-mat')));
+        kiem('… xem trước KHÔNG ghi gì lên phiếu', JSON.stringify(await db('SX Phieu Luong', `${T}-1`)) === truoc);
+        kiem('… máy tính: bảng từng người vừa khung — cột Chênh không bị khuất (ô tên + chú giải dài tự xuống dòng)',
+            await p.$eval('#l-tg-nguoi', (t) => t.parentElement.scrollWidth <= t.parentElement.clientWidth + 1),
+            await p.$eval('#l-tg-nguoi', (t) => `${t.parentElement.scrollWidth} > ${t.parentElement.clientWidth}`));
+        await p.waitForTimeout(350);
+        await chup(p, 'hr-tinh-lai-gia-xem-truoc');
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.waitForFunction(() => !document.querySelector('#l-tg-tom'));
+        g = await goiTG();
+        kiem('bấm "Không ghi" → không có lượt ghi nào, phiếu y nguyên',
+            g.every((x) => Number(x.args.ghi) === 0) && JSON.stringify(await db('SX Phieu Luong', `${T}-1`)) === truoc);
+        // bảng giá đổi GIỮA lúc xem và lúc bấm Ghi → máy chủ dừng
+        await p.click('#l-tinh-gia');
+        await p.waitForSelector('#l-tg-ghi');
+        await fetch(`${GOCURL}/__test/gia?TP-SEN=1300`);
+        await p.click('#l-tg-ghi');
+        await p.waitForSelector('.ns-toast.ns-error');
+        g = await goiTG();
+        kiem('bảng giá đổi sau khi xem: lượt ghi mang số ĐÃ XEM (160.000) → máy chủ từ chối, báo rõ, không ghi gì',
+            Number(g[g.length - 1].args.ghi) === 1 && Number(g[g.length - 1].args.chenh) === 160000
+            && (await p.$$eval('.ns-toast.ns-error', (t) => t.map((x) => x.textContent))).some((x) => x.includes('đã khác lúc xem trước'))
+            && JSON.stringify(await db('SX Phieu Luong', `${T}-1`)) === truoc);
+        // xem lại rồi ghi
+        await p.click('#l-tinh-gia');
+        await p.waitForSelector('#l-tg-ghi');
+        kiem('xem lại: số mới theo bảng giá hiện tại — giờ CẢ HAI phiếu lệch (Thông +240.000, An +11.000 = +251.000)',
+            gon(await p.textContent('#l-tg-tom')).startsWith('Sẽ đổi giá trên 2 phiếu nháp — tổng thực nhận +251.000 đ.')
+            && gon(await p.textContent('#l-tg-ghi')) === '💾 Ghi giá mới cho 2 phiếu', gon(await p.textContent('#l-tg-tom')));
+        await p.click('#l-tg-ghi');
+        await p.waitForFunction(() => (document.querySelector('#l-tg-tom')?.textContent || '').includes('Đã ghi'));
+        const sau = await db('SX Phieu Luong', `${T}-1`);
+        g = await goiTG();
+        kiem('Ghi: gửi đúng các phiếu đã xem + tổng chênh đã thấy; phiếu nhận giá mới, thực nhận 800.000 → 1.040.000',
+            Number(g[g.length - 1].args.chenh) === 251000 && JSON.stringify([...g[g.length - 1].args.names].sort()) === JSON.stringify([`${A}-1`, `${T}-1`])
+            && sau.chi_tiet[0].don_gia === 1300 && sau.luong_thuc_nhan === 1040000, JSON.stringify([g[g.length - 1].args, sau.chi_tiet, sau.luong_thuc_nhan]).slice(0, 600));
+        kiem('… bảng kết quả: đã ghi mấy phiếu, tổng chênh, từng người; không còn nút Ghi',
+            gon(await p.textContent('#l-tg-tom')) === 'Đã ghi giá mới cho 2 phiếu nháp — tổng thực nhận +251.000 đ.'
+            && !!(await p.$(`#l-tg-nguoi tr[data-tg="${T}-1"]`)) && !!(await p.$(`#l-tg-nguoi tr[data-tg="${A}-1"]`)) && !(await p.$('#l-tg-ghi')),
+            gon(await p.textContent('#l-tg-tom')));
+        await chup(p, 'hr-tinh-lai-gia-ket-qua');
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.waitForFunction((t) => (document.querySelector(`[data-xem="${t}"]`)?.closest('tr')?.textContent || '').includes('1.040.000'), `${T}-1`);
+        kiem('… bảng lương tải lại: dòng Thông hiện thực nhận mới 1.040.000', true);
+        await p.check(`[data-chon="${A}-1"]`);
+        await p.click('#l-tinh-gia');
+        await p.waitForSelector('#l-tg-tom');
+        g = await goiTG();
+        kiem('tick một phiếu → chỉ gửi phiếu đó; đã khớp giá thì báo không có gì để đổi',
+            JSON.stringify(g[g.length - 1].args.names) === JSON.stringify([`${A}-1`])
+            && gon(await p.textContent('#l-tg-tom')).startsWith('Đã xét 1 phiếu nháp: giá trên phiếu đang khớp bảng đơn giá'));
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.uncheck(`[data-chon="${A}-1"]`);
+        // điện thoại
+        await fetch(`${GOCURL}/__test/gia?TP-SEN=1400`);
+        await p.setViewportSize({ width: 390, height: 800 });
+        await p.click('#l-tinh-gia');
+        await p.waitForSelector('#l-tg-ghi');
+        const m = await p.evaluate(() => { const c = document.querySelector('.ns-modal-content'); return c.scrollWidth - c.clientWidth; });
+        kiem('điện thoại 390px: hộp xem trước (hai bảng) không kéo ngang trang — bảng cuộn trong khung của nó', m <= 0 && (await tranNgang(p)) <= 0, String(m));
+        await chup(p, 'hr-tinh-lai-gia-390');
+        // một phiếu ghi hỏng giữa lượt (bên sx: savepoint lùi phiếu đó, phiếu khác vẫn ghi)
+        await fetch(`${GOCURL}/__test/gia-hong?ten=${encodeURIComponent(`${A}-1`)}`);
+        const anTruoc = JSON.stringify(await db('SX Phieu Luong', `${A}-1`));
+        await p.click('#l-tg-ghi');
+        await p.waitForFunction(() => (document.querySelector('#l-tg-tom')?.textContent || '').includes('Đã ghi'));
+        kiem('một phiếu ghi hỏng: bảng kết quả CHỈ tính phiếu đã ghi thật (1 phiếu, +80.000) — không cộng phiếu lỗi vào số đã ghi',
+            gon(await p.textContent('#l-tg-tom')) === 'Đã ghi giá mới cho 1 phiếu nháp — tổng thực nhận +80.000 đ.'
+            && !!(await p.$(`#l-tg-nguoi tr[data-tg="${T}-1"]`)) && !(await p.$(`#l-tg-nguoi tr[data-tg="${A}-1"]`)),
+            gon(await p.textContent('#l-tg-tom')));
+        kiem('… phiếu lỗi được NÊU TÊN kèm lý do; phiếu đó trên máy chủ y nguyên',
+            gon(await p.textContent('#l-tg-loi')).includes(`${A}-1`) && gon(await p.textContent('#l-tg-loi')).includes('phiếu hỏng lúc lưu')
+            && JSON.stringify(await db('SX Phieu Luong', `${A}-1`)) === anTruoc);
+        await ctx.close();
+    }
+
     console.log('\n-- sx D248: công nhật được thêm vào bảng ghi hộp — hai phiếu một tháng (Đào Quang Thông) --');
     await seed();
     await fetch(`${GOCURL}/__test/thong`);

@@ -137,6 +137,7 @@ body > .web-footer, body > footer, .navbar.navbar-light, .page-footer { display:
 .ns-table tbody tr:last-child td { border-bottom: 0; }
 .ns-table tr.ns-clickable { cursor: pointer; } .ns-table tr.ns-clickable:hover td { background: #f8fafc; }
 .ns-table tfoot td { font-weight: 800; background: var(--ns-surface-2); border-top: 2px solid var(--ns-border); }
+.ns-table td.ns-xuong-dong { white-space: normal; min-width: 190px; }   /* ô tên + dòng chú giải dài: cho xuống dòng để bảng vừa khung */
 .ns-table .ns-sticky { position: sticky; left: 0; background: var(--ns-surface); z-index: 1; box-shadow: 2px 0 0 var(--ns-border); min-width: 160px; max-width: 220px; white-space: normal; }
 .ns-table th.ns-sticky { background: var(--ns-surface-2); z-index: 3; }
 .ns-table tr.ns-row-do td { background: #fff5f5; } .ns-table tr.ns-row-cam td { background: #fff7ed; } .ns-table tr.ns-row-xam td { color: var(--ns-text-2); background: #fafafa; }

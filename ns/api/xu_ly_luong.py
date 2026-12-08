@@ -16,6 +16,10 @@ xuất; duyệt khoán vẫn bị sx chặn khi còn nợ đơn giá (D99). Ki�
     thành bản NHÁP mới mang `amended_from` (Frappe đặt tên <tên cũ>-1). Lý do ghi thành bình luận trên cả hai phiếu.
     Bản nháp do chính controller dựng lại (tính lại theo cấu hình hiện tại) — trả thực nhận cũ / mới để quản trị thấy
     nếu số tự đổi. Chặn phiếu công nhật ghi "Đã chi trả". Sửa xong thì duyệt lại như phiếu nháp thường.
+  · Tính lại giá (08/12/2026) — chỉ HR Manager / System Manager, chỉ phiếu KHOÁN: sửa bảng đơn giá thì phiếu nháp KHÔNG
+    tự đổi (giá chốt vào bảng ghi hộp lúc lưu ngày đó). Nút này tra lại giá từng dòng theo bảng đơn giá hiện tại, cho XEM
+    TRƯỚC rồi mới ghi. Luật tra giá và việc ghi là của app sx (`sx.api.tinhlaigia.tinh_lai` — sx D251): ns chỉ kiểm
+    quyền rồi gọi; site có app sx bản cũ thì báo rõ, không tự tính bằng luật riêng.
 Mỗi phiếu một savepoint: phiếu lỗi lùi riêng, không chặn phiếu khác; trả danh sách đã làm / bỏ qua / lỗi từng phiếu.
 """
 import calendar
@@ -261,3 +265,19 @@ def huy_duyet(loai, names, ly_do=None):
             da.append(dict(_tom_tat(ra["moi"]), cu=n, thuc_nhan_cu=cu))
     return {"da": da, "bo_qua": bo_qua, "loi": loi, "ly_do": ly_do,
             "doi_so": [x for x in da if x["thuc_nhan"] != x["thuc_nhan_cu"]]}
+
+
+@frappe.whitelist(methods=["POST"])
+def tinh_lai_gia(names, ghi=0, chenh=None):
+    """Tính lại ĐƠN GIÁ trên các phiếu lương KHOÁN nháp đã chọn theo bảng đơn giá hiện tại — chỉ quản trị viên.
+    ghi=0: xem trước (không ghi gì). ghi=1 + `chenh` (tổng chênh thực nhận đã thấy ở bản xem trước): ghi; số tính lại
+    khác số đã xem thì app sx dừng, không ghi. Trả nguyên kết quả của sx.api.tinhlaigia.tinh_lai."""
+    guard_quan_ly()
+    _dt("khoan")
+    ds = _ten(names)
+    try:
+        from sx.api.tinhlaigia import tinh_lai
+    except ImportError:
+        frappe.throw(_("App sx trên máy chủ chưa có chức năng tính lại giá (cần bản D251 trở lên) — cập nhật app sx "
+                       "rồi thử lại."))
+    return tinh_lai(ds, ghi=bool(cint(ghi)), chenh=chenh)

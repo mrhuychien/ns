@@ -1,5 +1,6 @@
 // #/luong?t=&n=&loai= — Bảng lương tháng: xem, NHẬP NGÀY SẢN XUẤT, DUYỆT (quản trị viên), IN phiếu (yêu cầu 01/12/2026),
-// HUỶ DUYỆT ĐỂ SỬA từng phiếu / hàng loạt (quản trị viên, bắt nhập lý do — yêu cầu 08/12/2026)
+// HUỶ DUYỆT ĐỂ SỬA từng phiếu / hàng loạt (quản trị viên, bắt nhập lý do — yêu cầu 08/12/2026),
+// TÍNH LẠI GIÁ phiếu khoán nháp theo bảng đơn giá hiện tại, có xem trước (quản trị viên — yêu cầu 08/12/2026)
 import { ns } from '../lib/api.js';
 import { html, raw, skeleton, emptyState } from '../lib/dom.js';
 import { escapeHtml, formatNumber } from '../lib/format.js';
@@ -100,7 +101,7 @@ async function huyDuyetPhieu(loai, rows, sauKhi) {
         title: 'Kết quả huỷ duyệt',
         body: `<p id="l-hd-kq">Đã huỷ duyệt <b>${r.da.length}</b> phiếu — giờ là <b>bản nháp</b>${r.da.length ? `: ${r.da.slice(0, 8).map((x) => escapeHtml(x.name)).join(', ')}${r.da.length > 8 ? '…' : ''}` : ''}.</p>
             ${r.da.length ? `<div class="ns-risk-bar ns-info-bar"><span id="l-hd-tiep">${loai === 'khoan'
-        ? '<b>Sửa tiếp:</b> đổi hình thức làm (tay / máy), sản lượng → sửa <b>bảng ghi hộp</b> của ngày đó bên app sx rồi lưu, phiếu tự cập nhật. Đổi giá → sửa <b>bảng đơn giá</b> rồi lưu lại bảng ghi hộp ngày đó. Xong thì <b>Duyệt lại</b> ở bảng này.'
+        ? '<b>Sửa tiếp:</b> đổi hình thức làm (tay / máy), sản lượng → sửa <b>bảng ghi hộp</b> của ngày đó bên app sx rồi lưu, phiếu tự cập nhật. Đổi giá → sửa <b>bảng đơn giá</b> bên app sx rồi bấm <b>💱 Tính lại giá</b> ở bảng này. Xong thì <b>Duyệt lại</b> ở bảng này.'
         : '<b>Sửa tiếp:</b> công → Chấm công; khoản khác → mở phiếu trong ERPNext. Xong thì <b>Duyệt lại</b> ở bảng này.'}</span></div>` : ''}
             ${doi.length ? `<div class="ns-risk-bar ns-warn-bar">${doi.length} phiếu khi dựng lại ra số KHÁC số đã duyệt (cấu hình / hồ sơ đã đổi từ lúc duyệt):</div>
             <ul class="ns-ds-loi" id="l-hd-doi">${doi.map((x) => `<li><b>${escapeHtml(x.name)}</b> — ${formatNumber(x.thuc_nhan_cu)} → ${formatNumber(x.thuc_nhan)} đ</li>`).join('')}</ul>` : ''}
@@ -110,6 +111,58 @@ async function huyDuyetPhieu(loai, rows, sauKhi) {
         footer: '<button class="ns-btn ns-btn-primary" data-ns-close>Đóng</button>',
     });
     if (sauKhi) sauKhi();
+}
+
+const dau = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${formatNumber(Math.abs(Math.round(v)))}`;   // chênh có dấu
+const tenMa = (x) => `${escapeHtml(x.ten || x.san_pham)}${x.cach_lam ? ` <span class="ns-text-muted">· ${escapeHtml(x.cach_lam)}</span>` : ''}`;
+
+/** Thân hộp XEM TRƯỚC / KẾT QUẢ tính lại giá từ kết quả `r` của máy chủ (sx.api.tinhlaigia). */
+function thanTinhGia(r, xong) {
+    const ph = r.phieu || []; const ma = r.ma || []; const dd = r.da_duyet || []; const no = r.no_gia || []; const kg = r.khong_gia || [];
+    const loi = [...(r.loi || []), ...ph.filter((x) => x.loi)];
+    const doi = xong ? ph.filter((x) => x.da_ghi) : ph;
+    const tong = doi.reduce((s, x) => s + (x.chenh || 0), 0);
+    const noCo = no.filter((x) => x.co_gia); const noChua = no.filter((x) => !x.co_gia);
+    return `${doi.length
+        ? `<div class="ns-risk-bar ${xong ? 'ns-info-bar' : 'ns-warn-bar'}" id="l-tg-tom"><span>${xong ? 'Đã ghi giá mới cho' : 'Sẽ đổi giá trên'} <b>${doi.length} phiếu nháp</b> — tổng thực nhận <b>${dau(tong)} đ</b>.${xong ? '' : ' Chưa ghi gì — xem kỹ rồi bấm Ghi.'}</span></div>`
+        : `<div class="ns-risk-bar ns-info-bar" id="l-tg-tom"><span>${xong ? 'Không ghi được phiếu nào.' : `Đã xét <b>${r.so_xet || 0} phiếu nháp</b>: giá trên phiếu đang khớp bảng đơn giá — không có gì để đổi.`}</span></div>`}
+        ${ma.length && !xong ? `<div class="ns-field-label ns-mt-2">Mã hàng đổi giá</div>
+        <div class="ns-table-wrap"><table class="ns-table" id="l-tg-ma"><thead><tr><th>Mã hàng</th><th class="ns-num">Giá đang ghi</th><th class="ns-num">Giá bảng</th><th class="ns-num">Số lượng</th><th class="ns-num">Phiếu</th><th class="ns-num">Chênh (chưa hệ số)</th></tr></thead>
+        <tbody>${ma.map((x) => `<tr><td>${tenMa(x)}</td><td class="ns-num">${formatNumber(x.gia_cu)}</td><td class="ns-num"><b>${formatNumber(x.gia_moi)}</b></td><td class="ns-num">${formatNumber(x.so_luong)}</td><td class="ns-num">${x.so_phieu}</td><td class="ns-num">${dau(x.chenh)}</td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${doi.length ? `<div class="ns-field-label ns-mt-2">Từng người</div>
+        <div class="ns-table-wrap"><table class="ns-table" id="l-tg-nguoi"><thead><tr><th>Nhân viên</th><th class="ns-num">Lương SP cũ</th><th class="ns-num">Lương SP mới</th><th class="ns-num">Thực nhận cũ</th><th class="ns-num">Thực nhận mới</th><th class="ns-num">Chênh</th></tr></thead>
+        <tbody>${doi.map((x) => `<tr data-tg="${escapeHtml(x.name)}"><td class="ns-xuong-dong"><b>${escapeHtml(x.ten || x.employee)}</b><div class="ns-text-sm ns-text-muted">${escapeHtml(x.name)} · ${x.doi.map((m) => `${escapeHtml(m.ten || m.san_pham)}${m.cach_lam ? ` (${escapeHtml(m.cach_lam)})` : ''} ${formatNumber(m.gia_cu)} → ${formatNumber(m.gia_moi)}`).join('; ')}</div></td>
+            <td class="ns-num">${formatNumber(x.luong_sp_cu)}</td><td class="ns-num">${formatNumber(x.luong_sp_moi)}</td><td class="ns-num">${formatNumber(x.thuc_nhan_cu)}</td><td class="ns-num"><b>${formatNumber(x.thuc_nhan_moi)}</b></td><td class="ns-num"><b>${dau(x.chenh)}</b></td></tr>`).join('')}</tbody></table></div>` : ''}
+        ${dd.length ? `<div class="ns-risk-bar ns-warn-bar ns-mt-2" id="l-tg-duyet"><span><b>${dd.length} phiếu ĐÃ DUYỆT</b> đang lệch giá bảng — không tính lại. Cần đổi thì <b>↩ Huỷ duyệt</b> các phiếu này trước: ${dd.map((x) => `${escapeHtml(x.ten || x.employee)} (${escapeHtml(x.name)}, ${dau(x.chenh_sp)} đ)`).join('; ')}.</span></div>` : ''}
+        ${noCo.length ? `<div class="ns-risk-bar ns-info-bar ns-mt-2" id="l-tg-no"><span>Dòng đang <b>0 đồng</b> (nợ đơn giá) không tính ở đây. Mã <b>đã có giá</b>: ${noCo.map((x) => `${tenMa(x)} (${formatNumber(x.so_luong)} sp)`).join('; ')} → bấm <b>Áp giá</b> ở app sx (Quản lý → Nợ đơn giá).</span></div>` : ''}
+        ${noChua.length ? `<p class="ns-text-sm ns-text-muted" id="l-tg-chua">Còn nợ đơn giá, bảng chưa có giá: ${noChua.map((x) => `${tenMa(x)} (${formatNumber(x.so_luong)} sp)`).join('; ')}.</p>` : ''}
+        ${kg.length ? `<div class="ns-risk-bar ns-mt-2" id="l-tg-mat"><span>Bảng đơn giá hiện <b>không có giá</b> (đã xoá dòng / đang để giá tạm) cho: ${kg.map((x) => `${tenMa(x)} — đang ghi ${formatNumber(x.gia)} đ, ${formatNumber(x.so_luong)} sp, ${x.so_phieu} phiếu`).join('; ')}. <b>Giữ nguyên giá đang ghi.</b></span></div>` : ''}
+        ${loi.length ? `<div class="ns-risk-bar ns-mt-2">Không tính được ${loi.length} phiếu:</div>
+        <ul class="ns-ds-loi" id="l-tg-loi">${loi.map((x) => `<li><b>${escapeHtml(x.name || '(trống)')}</b> — ${escapeHtml(x.loi)}</li>`).join('')}</ul>` : ''}`;
+}
+
+/** Tính lại ĐƠN GIÁ các phiếu khoán NHÁP trong `rows` theo bảng đơn giá hiện tại: gọi máy chủ XEM TRƯỚC, hiện từng mã /
+ * từng người, bấm Ghi mới ghi — kèm tổng chênh đã thấy để máy chủ dừng nếu số đã đổi. */
+async function tinhLaiGia(rows, ky, sauKhi) {
+    const names = rows.filter((r) => r.name).map((r) => r.name);
+    if (!names.length) { showToast('Không có phiếu nào để tính lại.', 'warning'); return; }
+    let r;
+    try { r = await withLoading(() => ns.luong.tinhLaiGia({ names, ghi: 0 }), 'Đang tính theo bảng đơn giá…'); } catch (e) { showToast(e.message, 'error', 6000); return; }
+    const doi = (r.phieu || []).length;
+    const c = showModal({
+        title: `Tính lại giá theo bảng đơn giá — ${ky}`, wide: true,
+        body: thanTinhGia(r, false),
+        footer: `<button class="ns-btn ns-btn-ghost" data-ns-close>${doi ? 'Không ghi' : 'Đóng'}</button>${doi ? `<button class="ns-btn ns-btn-primary" id="l-tg-ghi">💾 Ghi giá mới cho ${doi} phiếu</button>` : ''}`,
+    });
+    const nut = c && c.querySelector('#l-tg-ghi');
+    if (!nut) return;
+    nut.onclick = async () => {
+        closeModal();
+        let k;
+        try { k = await withLoading(() => ns.luong.tinhLaiGia({ names, ghi: 1, chenh: r.tong_chenh }), 'Đang ghi giá mới…'); } catch (e) { showToast(e.message, 'error', 8000); return; }
+        showModal({ title: 'Kết quả tính lại giá', wide: true, body: thanTinhGia(k, true), footer: '<button class="ns-btn ns-btn-primary" data-ns-close>Đóng</button>' });
+        if (sauKhi) sauKhi();
+    };
 }
 
 /** Ghi Ngày sản xuất cho các phiếu NHÁP trong `rows`; máy chủ lưu bằng controller → tiền chuyên cần / hỗ trợ tính lại. */
@@ -183,18 +236,19 @@ export async function render({ container, query = {}, setHeader }) {
             <span class="ns-text-sm ns-text-muted" id="l-chon-tt"></span>
             <button class="ns-btn ns-btn-sm" id="l-in">🖨️ In</button>
             ${raw(QUAN_LY ? '<button class="ns-btn ns-btn-sm ns-btn-primary" id="l-duyet">✅ Duyệt</button><button class="ns-btn ns-btn-sm" id="l-huy-duyet" disabled>↩ Huỷ duyệt</button>' : '')}
+            ${raw(QUAN_LY ? `<button class="ns-btn ns-btn-sm" id="l-tinh-gia" title="Sửa bảng đơn giá xong: tính lại giá trên phiếu khoán nháp (có xem trước)" ${st.loai === 'khoan' ? '' : 'hidden'}>💱 Tính lại giá</button>` : '')}
         </div>
         <div id="l-kpi"></div>
         <div id="l-body">${raw(skeleton(300))}</div>
         <div class="ns-text-sm ns-text-muted ns-mt-2">Ngày sản xuất: gõ ở cột "Ngày SX" từng dòng, hoặc ô phía trên để ghi cho mọi phiếu nháp đang xem — chuyên cần, hỗ trợ việc làm tính theo ô này.
-            ${raw(QUAN_LY ? 'Duyệt: tick chọn phiếu rồi bấm Duyệt (không chọn = mọi phiếu nháp đang xem); phiếu chưa nhập Ngày sản xuất / trùng không duyệt được. Phiếu đã duyệt cần sửa (đổi giá, đổi hình thức làm, chấm nhầm): tick chọn rồi bấm ↩ Huỷ duyệt — phải TICK từng phiếu, ghi lý do; phiếu thành bản nháp (tên thêm -1), sửa xong duyệt lại.' : 'Duyệt / huỷ duyệt phiếu: chỉ quản trị viên (HR Manager).')}
+            ${raw(QUAN_LY ? 'Duyệt: tick chọn phiếu rồi bấm Duyệt (không chọn = mọi phiếu nháp đang xem); phiếu chưa nhập Ngày sản xuất / trùng không duyệt được. Phiếu đã duyệt cần sửa (đổi giá, đổi hình thức làm, chấm nhầm): tick chọn rồi bấm ↩ Huỷ duyệt — phải TICK từng phiếu, ghi lý do; phiếu thành bản nháp (tên thêm -1), sửa xong duyệt lại. Công khoán — sửa bảng đơn giá thì phiếu nháp KHÔNG tự đổi: bấm 💱 Tính lại giá (tick chọn phiếu, không chọn = mọi phiếu đang xem), xem trước từng mã / từng người rồi mới ghi; chỉ phiếu nháp.' : 'Duyệt / huỷ duyệt phiếu, tính lại giá: chỉ quản trị viên (HR Manager).')}
             In: tick chọn phiếu rồi bấm In (không chọn = mọi phiếu đang xem). Sửa công → <a href="/chamcong2">Chấm công</a>; sửa khoản khác → mở phiếu trong ERPNext. Đỏ = thiếu phiếu, cam = trùng, xám = nháp.</div>`;
 
     const body = container.querySelector('#l-body'); const kpi = container.querySelector('#l-kpi');
     const nutIn = container.querySelector('#l-in'); const nutDuyet = container.querySelector('#l-duyet'); const nutHuy = container.querySelector('#l-huy-duyet'); const chonTT = container.querySelector('#l-chon-tt');
     function sync() { replaceQuery({ t: st.t, n: st.n, loai: st.loai, bp: st.bp, tt: st.tt }); }
     container.querySelector('#l-month').onchange = (e) => { const [n, t] = e.target.value.split('-'); st.t = Number(t); st.n = Number(n); sync(); load(); };
-    container.querySelectorAll('[data-loai]').forEach((b) => { b.onclick = () => { st.loai = b.dataset.loai; container.querySelectorAll('[data-loai]').forEach((x) => x.classList.toggle('ns-active', x === b)); container.querySelector('#l-ck').hidden = st.loai !== 'nhat'; sync(); load(); }; });
+    container.querySelectorAll('[data-loai]').forEach((b) => { b.onclick = () => { st.loai = b.dataset.loai; container.querySelectorAll('[data-loai]').forEach((x) => x.classList.toggle('ns-active', x === b)); container.querySelector('#l-ck').hidden = st.loai !== 'nhat'; const tg = container.querySelector('#l-tinh-gia'); if (tg) tg.hidden = st.loai !== 'khoan'; sync(); load(); }; });
     container.querySelector('#l-bp').onchange = (e) => { st.bp = e.target.value; sync(); load(); };
     container.querySelector('#l-tt').onchange = (e) => { st.tt = e.target.value; st.chon.clear(); sync(); draw(); };
     container.querySelector('#l-xlsx').onclick = async () => { try { await withLoading(() => ns.luong.xuatExcel({ thang: st.t, nam: st.n, loai: st.loai, department: st.bp || null }), 'Đang xuất…'); } catch (e) { showToast(e.message, 'error'); } };
@@ -219,6 +273,8 @@ export async function render({ container, query = {}, setHeader }) {
     nutIn.onclick = () => { const ds = dangChon(); if (ds.length) window.open(urlIn(st.loai, ds.map((r) => r.name)), '_blank', 'noopener'); };
     if (nutDuyet) nutDuyet.onclick = () => duyetPhieu(st.loai, dangChon(), load);
     if (nutHuy) nutHuy.onclick = () => { if (st.chon.size) huyDuyetPhieu(st.loai, dangChon(), load); };
+    const nutGia = container.querySelector('#l-tinh-gia');
+    if (nutGia) nutGia.onclick = () => { if (st.loai === 'khoan') tinhLaiGia(dangChon(), `tháng ${st.t}/${st.n}`, load); };
     container.querySelector('#l-nsx-ap').onclick = () => {
         const so = soNgaySx(container.querySelector('#l-nsx').value);
         if (!so) { showToast('Ngày sản xuất là số nguyên từ 1 đến 31.', 'warning'); container.querySelector('#l-nsx').focus(); return; }

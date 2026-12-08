@@ -38,6 +38,79 @@ _sx, _sxu = types.ModuleType("sx"), types.ModuleType("sx.utils")
 _sx.__path__ = []
 _sxu.get_settings = lambda: F.Doc(tien_an_ca=20000, tien_an_dem=10000)
 sys.modules["sx"], sys.modules["sx.utils"] = _sx, _sxu
+HONG_GHI = set()   # tên phiếu mà lượt GHI giá sẽ hỏng (như savepoint lùi bên sx) — /__test/gia-hong?ten=… đặt
+BANG_GIA = {}      # "bảng đơn giá" GIẢ cho nút Tính lại giá: mã hàng → giá (âm = bảng không tra ra giá). /__test/gia đặt.
+
+
+def _tinh_lai_gia(names, ghi=False, chenh=None):
+    """Bản GIẢ của sx.api.tinhlaigia.tinh_lai — trả đúng SHAPE kết quả để thử GIAO DIỆN của ns. Luật thật (bảng hiệu
+    lực theo ngày, cách làm, giá tạm, validate của phiếu, bảng ghi hộp, savepoint) kiểm ở repo sx: test-tinhlaigia.py."""
+    ra = {"ghi": bool(ghi), "so_xet": 0, "phieu": [], "da_duyet": [], "bo_qua": [], "loi": [], "da_ghi": 0, "ma": [],
+          "khong_gia": [], "no_gia": []}
+    viec = []
+    for n in names:
+        d = F.bang("SX Phieu Luong").get(n)
+        if not d:
+            ra["loi"].append({"name": n, "loi": "Không tìm thấy phiếu."})
+            continue
+        if d["docstatus"] == 2:
+            ra["bo_qua"].append({"name": n, "ly_do": "Đã huỷ"})
+            continue
+        ai = {"name": n, "employee": d.get("employee"), "ten": d.get("ten_nhan_vien") or d.get("employee")}
+        doi = []
+        for r in d.get("chi_tiet") or []:
+            sp, cu, moi = r.get("san_pham"), r.get("don_gia") or 0, BANG_GIA.get(r.get("san_pham"))
+            if not sp or r.get("theo_gio"):
+                continue
+            x = {"san_pham": sp, "ten": r.get("ten_san_pham") or sp, "cach_lam": r.get("cach_lam") or "",
+                 "so_luong": r.get("so_luong") or 0}
+            if not cu:
+                if d["docstatus"] == 0:
+                    ra["no_gia"].append(dict(x, co_gia=bool(moi and moi > 0), so_phieu=1))
+            elif moi is None:
+                continue
+            elif moi < 0:
+                if d["docstatus"] == 0:
+                    ra["khong_gia"].append(dict(x, gia=cu, so_phieu=1))
+            elif moi != cu:
+                doi.append((r, dict(x, gia_cu=cu, gia_moi=moi, so_ngay=1, chenh=(moi - cu) * x["so_luong"])))
+        c = sum(x["chenh"] for _r, x in doi)
+        if d["docstatus"] == 1:
+            if doi:
+                ra["da_duyet"].append(dict(ai, so_dong=len(doi), doi=[x for _r, x in doi], chenh_sp=c))
+            continue
+        ra["so_xet"] += 1
+        if not doi:
+            continue
+        e = dict(ai, so_dong=len(doi), doi=[x for _r, x in doi], luong_sp_cu=d.get("luong_san_pham") or 0,
+                 luong_sp_moi=(d.get("luong_san_pham") or 0) + c, thuc_nhan_cu=d.get("luong_thuc_nhan") or 0,
+                 thuc_nhan_moi=(d.get("luong_thuc_nhan") or 0) + c, chenh=c, da_ghi=0, loi=None)
+        ra["phieu"].append(e)
+        ra["ma"] += [dict({k: v for k, v in x.items() if k != "so_ngay"}, so_phieu=1) for _r, x in doi]
+        viec.append((d, doi, e, c))
+    ra["tong_chenh"] = int(sum(e["chenh"] for e in ra["phieu"]))
+    if not ghi:
+        return ra
+    if chenh is None or int(float(chenh)) != ra["tong_chenh"]:
+        fr.throw(f"Số tính lại đã khác lúc xem trước (chênh thực nhận lúc xem {chenh} đ, bây giờ {ra['tong_chenh']} đ) — "
+                 "bảng đơn giá hoặc phiếu vừa đổi. Chưa ghi gì; bấm Tính lại giá để xem lại.")
+    for d, doi, e, c in viec:
+        if e["name"] in HONG_GHI:
+            e["loi"] = "phiếu hỏng lúc lưu (thử)"
+            continue
+        for r, x in doi:
+            r["don_gia"], r["thanh_tien"] = x["gia_moi"], x["gia_moi"] * x["so_luong"]
+        for k in ("luong_san_pham", "tong_tien", "luong_thuc_nhan"):
+            d[k] = (d.get(k) or 0) + c
+        e["da_ghi"] = 1
+        ra["da_ghi"] += 1
+    return ra
+
+
+_sxa, _sxt = types.ModuleType("sx.api"), types.ModuleType("sx.api.tinhlaigia")
+_sxa.__path__ = []
+_sxt.tinh_lai = _tinh_lai_gia
+sys.modules["sx.api"], sys.modules["sx.api.tinhlaigia"] = _sxa, _sxt
 M = F.nap_ns()
 W_NS = F.nap("ns.www.ns", os.path.join(F.GOC, "ns", "www", "ns.py"))
 W_PL = F.nap("ns.www.phieuluong", os.path.join(F.GOC, "ns", "www", "phieuluong.py"))
@@ -269,7 +342,15 @@ class H(BaseHTTPRequestHandler):
         if p == "/__test/seed":
             seed()
             GOI.clear()
+            BANG_GIA.clear()
+            HONG_GHI.clear()
             return self._gui(200, "ok")
+        if p == "/__test/gia-hong":
+            HONG_GHI.add(q.get("ten") or "")
+            return self._gui(200, "ok")
+        if p == "/__test/gia":                    # "bảng đơn giá" giả: /__test/gia?TP-SEN=1200&TP-LA=-1 (âm = mất giá)
+            BANG_GIA.update({k: int(v) for k, v in q.items()})
+            return self._gui(200, json.dumps(BANG_GIA), "application/json")
         if p == "/__test/thong":                  # thêm bộ dữ liệu sx D248 (công nhật có cả phiếu khoán) lên trên seed
             if "nhat12" in q:                     # ?nhat12=<bảo hiểm>: phiếu công nhật NHÁP tháng 12 của Thông
                 F.bang("SalaryDay").pop("PLC-0078-T12", None)

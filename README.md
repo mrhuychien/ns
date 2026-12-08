@@ -458,9 +458,11 @@ Hỏi: *"Phiếu lương khoán đã duyệt nhưng muốn thay đổi về giá
     lý do), và phiếu nào **dựng lại ra số khác số đã duyệt** (cấu hình / hồ sơ đã đổi từ lúc duyệt).
 - **Sửa gì ở đâu sau khi huỷ duyệt**:
   - *khoán* — hình thức làm (tay / máy), sản lượng, người: sửa **bảng ghi hộp** của ngày đó bên app sx rồi lưu → phiếu
-    nháp tự cập nhật (sx ghi theo người + tháng nên vào đúng bản `-1`). **Giá**: sửa bảng đơn giá rồi **lưu lại bảng ghi
-    hộp** của ngày cần tính lại (giá được tra lại mỗi lần lưu bảng; ô đơn giá trên phiếu chỉ đọc). Cần app sx từ
-    **D250** để việc gỡ ngày / áp giá đi theo bản nháp mới;
+    nháp tự cập nhật (sx ghi theo người + tháng nên vào đúng bản `-1`). **Giá**: sửa bảng đơn giá rồi bấm **💱 Tính lại
+    giá** ở bảng này (mục kế bên dưới — xem trước rồi ghi; ô đơn giá trên phiếu chỉ đọc). Cần app sx từ **D250** để
+    việc gỡ ngày / áp giá đi theo bản nháp mới, **D251** cho nút Tính lại giá. Lưu ý của sx: bảng ghi hộp của một ngày
+    chỉ lưu lại được khi **mọi người có dòng khoán trong ngày đó** đều đang có phiếu tháng dạng nháp — còn một người
+    phiếu đã duyệt là cả lần lưu dừng (báo tên phiếu);
   - *công nhật* — công: màn Chấm công; khoản khác: mở phiếu trong ERPNext;
   - xong thì **Duyệt lại** ở bảng này (các chặn của nút Duyệt vẫn áp dụng).
 - **Máy chủ** `ns.api.xu_ly_luong.huy_duyet(loai, names, ly_do)`: `guard_quan_ly()` dòng đầu; mỗi phiếu một savepoint —
@@ -488,6 +490,49 @@ Hỏi: *"Phiếu lương khoán đã duyệt nhưng muốn thay đổi về giá
 - **Chưa thử trên bench thật** — bài test chạy trên Frappe giả (đã đối chiếu `copy_doc`, `_set_amended_name`,
   `validate_amended_from` với mã Frappe v16). Lần đầu dùng: huỷ duyệt MỘT phiếu, xem bản `-1` rồi mới làm hàng loạt.
 - **Deploy**: `git pull` → `bench restart` (không migrate, không build); cập nhật app **sx (D250)** cùng lúc.
+
+### 💱 Tính lại giá — phiếu khoán nháp theo bảng đơn giá, có xem trước (08/12/2026)
+
+Hỏi: *"Khi sửa đơn giá, phiếu lương nháp có tự cập nhật theo bảng giá mới không?"* — **Không** (bên app sx giá chốt vào
+bảng ghi hộp lúc lưu từng ngày; sửa bảng đơn giá chỉ ảnh hưởng lần lưu sau) → *"làm thêm cho tôi nút đó"*.
+
+- **Dùng** (chỉ HR Manager / System Manager; HR User không thấy nút, máy chủ kiểm lại): Bảng lương tháng → tab **Công
+  khoán** → **💱 Tính lại giá**. Tick phiếu thì chỉ tính các phiếu đã tick; **không tick = mọi phiếu đang xem** (an toàn
+  vì bước đầu chỉ là xem trước). Tab Công nhật không có nút (công nhật không theo bảng đơn giá).
+- **Hai bước, không có lối tắt**:
+  1. **Xem trước** — không ghi gì. Hộp hiện: số phiếu nháp sẽ đổi + **tổng chênh thực nhận** (có dấu +/−); bảng *Mã hàng
+     đổi giá* (mã · cách làm, giá đang ghi → giá bảng, số lượng, số phiếu, chênh chưa hệ số); bảng *Từng người* (lương SP
+     và thực nhận cũ → mới, chênh; dưới tên là số phiếu + mã nào đổi). Người không lệch giá không có dòng.
+  2. **💾 Ghi giá mới cho N phiếu** — máy chủ tính lại lần nữa; ra **khác số vừa xem** (ai đó vừa sửa bảng giá / phiếu) thì
+     **dừng, không ghi gì**, báo hai con số, bấm Tính lại giá để xem lại. *Không ghi* / ✕ = không làm gì.
+- **Hộp cũng nói rõ những thứ KHÔNG đổi** (để không ai tưởng đã xong):
+  - **phiếu ĐÃ DUYỆT đang lệch giá bảng** — liệt kê tên + chênh; muốn đổi thì **↩ Huỷ duyệt** trước rồi bấm lại;
+  - dòng đang **0 đồng** (nợ đơn giá) mà bảng đã có giá → việc của nút **Áp giá** bên app sx (Quản lý → Nợ đơn giá);
+  - mã mà bảng đơn giá **không còn giá** (xoá dòng / để giá tạm) → **giữ nguyên giá đang ghi**, nêu mã + số lượng;
+  - phiếu không tính được (lỗi của riêng phiếu đó).
+- **Giá nào được lấy**: đúng luật của bảng ghi hộp bên sx — bảng đơn giá **có hiệu lực cho ngày của từng dòng** (đổi giá
+  từ ngày 15 thì thêm bảng mới hiệu lực từ 15, các ngày trước giữ giá cũ), ưu tiên giá riêng theo cách làm (tay / máy).
+  Tiền trên phiếu do controller của phiếu tính lại (hệ số Chủ nhật / lễ, thâm niên…). Bảng ghi hộp của các ngày đó và
+  tổng lương sản phẩm của ngày được sửa theo; mỗi phiếu có một bình luận ghi mã nào đổi, giá cũ → mới.
+- **Máy chủ** `ns.api.xu_ly_luong.tinh_lai_gia(names, ghi=0, chenh=None)`: `guard_quan_ly()` dòng đầu (cả xem trước
+  cũng chỉ quản trị viên — bản xem trước là tiền lương của nhiều người); gọn danh sách tên (bỏ trùng / rỗng, tối đa
+  500); **không tự tính** — nạp mềm `sx.api.tinhlaigia.tinh_lai` (app sx **D251**) và trả nguyên kết quả. Site chưa có
+  app sx / sx bản cũ → báo "cần bản D251", không nổ ImportError. `ghi` từ HTTP là chuỗi: `"0"` vẫn là xem trước.
+- **Vì sao luật nằm bên sx**: giá, bảng hiệu lực, cách làm, giá tạm, bảng ghi hộp đều là của sx — ns tự tính sẽ thành
+  hai bộ luật lệch nhau. ns chỉ giữ quyền + giao diện.
+- Sau **↩ Huỷ duyệt** phiếu khoán, bảng kết quả nay chỉ sang nút này cho việc đổi giá (trước: "lưu lại bảng ghi hộp").
+- Mã: `ns/api/xu_ly_luong.py` (`tinh_lai_gia`), `views/luong.js` (`tinhLaiGia`, `thanTinhGia`, nút `#l-tinh-gia`, hộp
+  `#l-tg-*`), `lib/api.js` (`luong.tinhLaiGia`), `shell.css` (`.ns-xuong-dong` — ô tên + chú giải dài tự xuống dòng để
+  bảng vừa khung). Không đổi DocType, không patch. Build marker `/ns`: `ns-r7`.
+- Test: `test-xuly.py` (+12: quyền kể cả xem trước, tên gọn, `ghi` chuỗi, rỗng / quá 500, sx bản cũ / không có sx,
+  site chưa có bảng, kiểm quyền trước khi nạp sx), `test-giaodien.mjs` (+22, Chromium, sx giả trả đúng dạng kết quả:
+  HR User không có nút; ẩn ở tab Công nhật; phiếu đã duyệt → không có nút Ghi + nêu phiếu lệch; xem trước không ghi;
+  Không ghi; bảng giá đổi giữa lúc xem và lúc ghi → từ chối; ghi → bảng kết quả → bảng lương tải lại số mới; tick một
+  phiếu chỉ gửi phiếu đó; máy tính bảng vừa khung; 390px không kéo ngang); thử phá 36/36. Luật tính: test bên sx
+  (`test-tinhlaigia.py`, 46 kiểm, đột biến 41/41).
+- **Chưa thử trên bench thật.** Lần đầu: tick MỘT phiếu nháp → xem trước → ghi → mở phiếu đó đối chiếu, rồi mới làm cả
+  bảng.
+- **Deploy**: `git pull` → `bench restart` ở **cả hai app sx (D251) và ns** (không migrate, không build).
 
 ### Bản in phiếu KHOÁN: đủ như web + bảng kê sản lượng từng ngày (03/12/2026)
 
