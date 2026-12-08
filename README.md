@@ -76,7 +76,7 @@ ns/
     dang_nhap.py           link / QR đăng nhập một chạm: cap · xoa (gọi từ tai_khoan) · vao (allow_guest, chỉ POST)
     nhan_vien.py           danh_sach · chi_tiet · luu · tao
     su_kien.py · lich_su.py · cong_luong.py · luong.py · viec.py · bo_sung.py
-    xu_ly_luong.py         bảng lương tháng: ngay_san_xuat (HR, phiếu nháp) · duyet (chỉ quản trị viên) — 01/12/2026
+    xu_ly_luong.py         bảng lương tháng: ngay_san_xuat (HR, phiếu nháp) · duyet · huy_duyet (chỉ quản trị viên)
   events/employee.py       đồng bộ ns_dong_bhxh ← custom_bảo_hiểm; sự kiện tự động (khoa_tu_dong idempotent)
   salaryday.py             P1: tinh_lai (port y nguyên Client Script) · validate_hook · doi_chieu
   in_phieu.py              dữ liệu trang in phiếu lương: số tiền bằng chữ, định dạng, bảng sản lượng / từng ngày,
@@ -419,7 +419,7 @@ phiếu trên app; in phiếu lương công nhật và công khoán — mẫu ch
   nhận. **Chặn**: phiếu chưa nhập Ngày sản xuất (trống = chuyên cần / hỗ trợ việc làm tính sai), một người hai phiếu một
   tháng (duyệt cả hai là trả hai lần), phiếu công nhật khi site chưa migrate SalaryDay vào ns; phiếu khoán còn nợ đơn giá
   bị chính app sx chặn (D99). Phiếu lỗi liệt kê từng phiếu + lý do, phiếu khác vẫn duyệt (mỗi phiếu một savepoint).
-  Công nhật: *Trạng thái* "Dự thảo" → "Đã duyệt". Huỷ duyệt vẫn làm trên ERPNext.
+  Công nhật: *Trạng thái* "Dự thảo" → "Đã duyệt". Huỷ duyệt để sửa: mục 08/12/2026 bên dưới.
 - **In** — trang `/inphieuluong?loai=nhat|khoan&names=…&kho=a4|a5` (vai HR; khách → đăng nhập rồi quay lại; công nhân →
   403). Nút *🖨️ In* ở từng dòng, trong phiếu, hồ sơ → *Công & lương* (cả khoán), hoặc tick chọn → *In N phiếu* (không
   chọn = mọi phiếu đang xem). Mẫu: đầu phiếu công ty (tên / MST / ĐT / logo từ Company mặc định; site_config
@@ -435,8 +435,59 @@ phiếu trên app; in phiếu lương công nhật và công khoán — mẫu ch
 Test: `scripts/test-xuly.py` (quyền, phiếu nháp / đã duyệt / huỷ, số sai, tháng 2, trùng, chưa migrate, lỗi từng phiếu
 lùi savepoint), `scripts/test-inphieu.py` (bằng chữ 27 số mẫu, số liệu từng phiếu, trang: quyền, thứ tự, khổ, thoát
 HTML), `scripts/test-giaodien.mjs` (gõ ngày SX từng dòng / cả tháng, chọn dòng, In mở đúng phiếu, Duyệt, HR User không
-thấy nút Duyệt, công nhân 403); in thử ra PDF bằng Chromium: A4 đúng 1 trang / phiếu, A5 đúng 2 phiếu / trang; thử phá
+thấy nút Duyệt, công nhân 403; huỷ duyệt để sửa — mục dưới); in thử ra PDF bằng Chromium: A4 đúng 1 trang / phiếu, A5 đúng 2 phiếu / trang; thử phá
 19/19.
+
+### Huỷ duyệt để sửa — từng phiếu / hàng loạt (08/12/2026)
+
+Hỏi: *"Phiếu lương khoán đã duyệt nhưng muốn thay đổi về giá sản phẩm hoặc hình thức làm (Tay / máy) có được không?"* →
+*"làm cho tôi nút thực hiện hàng loạt như khi duyệt nữa"*.
+
+- **Vì sao là "huỷ + bản sửa"** chứ không mở khoá phiếu: Frappe không cho chứng từ đã duyệt quay về nháp (docstatus 1 →
+  0), và tiền trên phiếu được tính trong `validate` — thứ không chạy lại trên phiếu đã duyệt. Lối hợp lệ duy nhất là
+  **Cancel + Amend** của Desk: phiếu cũ thành *Đã huỷ* (còn nguyên làm vết), bản **nháp** mới chép toàn bộ nội dung,
+  nối `amended_from`, tên **`<tên cũ>-1`** (sửa lần nữa → `-2`). Nút này làm đúng hai bước đó trong một lần bấm, cho
+  nhiều phiếu, và bắt ghi lý do. (`SalaryDay` còn không có quyền Cancel / Amend trên Desk — trước đây không huỷ được.)
+- **Dùng** (chỉ HR Manager / System Manager; HR User không thấy nút, máy chủ kiểm lại):
+  - **hàng loạt**: tick các phiếu *Đã duyệt* → **↩ Huỷ duyệt N phiếu đã chọn**. Khác nút Duyệt / In: **không tick thì
+    nút tắt** — không có lối "không chọn = tất cả" cho việc mở lại lương đã chốt;
+  - **từng phiếu**: nút **↩ Huỷ duyệt** trên dòng, hoặc **↩ Huỷ duyệt để sửa** trong hộp *Xem* phiếu;
+  - hộp hỏi nêu số phiếu, tổng thực nhận, tên người + số phiếu, bốn hậu quả, và **ô lý do bắt buộc** (≥ 5 ký tự sau khi
+    gộp khoảng trắng, ≤ 300) — nút đỏ chỉ bật khi có lý do; *Không huỷ* / ✕ / bấm nền = không làm gì;
+  - bảng kết quả luôn hiện: tên bản nháp mới, **việc làm tiếp** theo loại lương, phiếu bị bỏ qua / lỗi (từng phiếu +
+    lý do), và phiếu nào **dựng lại ra số khác số đã duyệt** (cấu hình / hồ sơ đã đổi từ lúc duyệt).
+- **Sửa gì ở đâu sau khi huỷ duyệt**:
+  - *khoán* — hình thức làm (tay / máy), sản lượng, người: sửa **bảng ghi hộp** của ngày đó bên app sx rồi lưu → phiếu
+    nháp tự cập nhật (sx ghi theo người + tháng nên vào đúng bản `-1`). **Giá**: sửa bảng đơn giá rồi **lưu lại bảng ghi
+    hộp** của ngày cần tính lại (giá được tra lại mỗi lần lưu bảng; ô đơn giá trên phiếu chỉ đọc). Cần app sx từ
+    **D250** để việc gỡ ngày / áp giá đi theo bản nháp mới;
+  - *công nhật* — công: màn Chấm công; khoản khác: mở phiếu trong ERPNext;
+  - xong thì **Duyệt lại** ở bảng này (các chặn của nút Duyệt vẫn áp dụng).
+- **Máy chủ** `ns.api.xu_ly_luong.huy_duyet(loai, names, ly_do)`: `guard_quan_ly()` dòng đầu; mỗi phiếu một savepoint —
+  huỷ phiếu, `frappe.copy_doc` + `amended_from` + `insert` (controller tính lại), ghi **bình luận lý do** (đã thoát HTML)
+  lên CẢ phiếu cũ lẫn bản nháp; dựng bản nháp lỗi thì việc huỷ cũng lùi (không mất phiếu giữa chừng). Chỉ phiếu
+  docstatus 1: nháp / đã huỷ → *bỏ qua* kèm lý do. **Chặn**: công nhật có *Trạng thái* "Đã chi trả" (tiền đã ra quỹ);
+  công nhật khi máy chủ chưa tính SalaryDay; chứng từ khác đang trỏ vào phiếu (Frappe chặn huỷ — báo ở từng phiếu).
+  Bản nháp công nhật có *Trạng thái* "Dự thảo"; khoán do controller sx tự ghi "Nháp".
+- **Hệ quả đã cân nhắc** (hộp hỏi nói rõ cho người bấm):
+  - công nhân thấy lại phiếu ở dạng **Tạm tính** tới khi duyệt lại; phiếu đã in / đã ký là theo số cũ;
+  - app ketoan đọc phiếu sống (docstatus < 2) nên tự theo bản mới — nhưng **đã chi lương theo số cũ thì phải báo kế
+    toán**, app không biết tiền đã chi hay chưa (ngoài ô "Đã chi trả" của công nhật);
+  - link / báo cáo lưu tên phiếu cũ sẽ trỏ vào phiếu *Đã huỷ*; bản mới tìm theo người + tháng;
+  - site đặt *Amend naming* của DocType thành "Default Naming" thì phiếu khoán (tên theo người + tháng) không tạo được
+    bản sửa trùng tên → lỗi báo ở từng phiếu, phiếu **vẫn đã duyệt** (savepoint lùi). Mặc định Frappe là thêm đuôi `-1`.
+- Mã: `ns/api/xu_ly_luong.py` (`huy_duyet`, `_huy_de_sua`), `views/luong.js` (`hoiLyDoHuy`, `huyDuyetPhieu`, nút
+  `#l-huy-duyet` / `data-huy-duyet` / `data-huy-duyet-phieu`), `lib/api.js` (`luong.huyDuyet`). Không đổi DocType, không
+  patch. Build marker `/ns`: `ns-r6`.
+- Test: `test-xuly.py` (+25: quyền, lý do, nháp / đã huỷ / không có, Đã chi trả, tên `-1` → `-2`, bảng con chép đủ,
+  bình luận hai phía + thoát HTML, dựng lỗi → lùi, bị chứng từ khác trỏ vào, đổi số, công nhật chưa tính ở máy chủ),
+  `test-giaodien.mjs` (+26, Chromium: HR User không có nút ở cả ba chỗ; không tick thì nút tắt; hộp hỏi + lý do ngắn;
+  Không huỷ / ✕ không gọi máy chủ; hàng loạt, trên dòng, trong hộp Xem; bảng tải lại ra bản nháp mới; khoán chỉ sang
+  bảng ghi hộp / bảng đơn giá; bảng có hai phiếu đã duyệt — nút trên dòng chỉ đụng đúng dòng; tick lẫn nháp + đã duyệt —
+  chỉ phiếu đã duyệt được gửi; 390px không kéo ngang); thử phá 33/33.
+- **Chưa thử trên bench thật** — bài test chạy trên Frappe giả (đã đối chiếu `copy_doc`, `_set_amended_name`,
+  `validate_amended_from` với mã Frappe v16). Lần đầu dùng: huỷ duyệt MỘT phiếu, xem bản `-1` rồi mới làm hàng loạt.
+- **Deploy**: `git pull` → `bench restart` (không migrate, không build); cập nhật app **sx (D250)** cùng lúc.
 
 ### Bản in phiếu KHOÁN: đủ như web + bảng kê sản lượng từng ngày (03/12/2026)
 

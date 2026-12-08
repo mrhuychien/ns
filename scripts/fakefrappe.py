@@ -44,6 +44,8 @@ META_FIELDS = {}            # doctype → set fieldname (cho has_field); thiếu
 COT = {}                    # doctype → set cột (cho has_column / kiểm cột get_all); thiếu → không kiểm
 SO = {"n": 0}
 NOP = {}                    # doctype → hàm(doc) chạy lúc submit (giả controller: chặn / ghi thêm)
+HUY = {}                    # doctype → hàm(doc) chạy lúc cancel (giả on_cancel / chặn huỷ)
+CHEN = {}                   # doctype → hàm(doc) chạy lúc insert (giả validate của controller: tính lại / chặn)
 VAI_DESK = {"System Manager": 1, "HR User": 1, "HR Manager": 1, "Employee": 1, "SX Quan Ly": 1,
             "SX Vao Hop": 0, "NS Cong Nhan": 0}
 
@@ -102,6 +104,8 @@ def don_dep():
     META_FIELDS.clear()
     COT.clear()
     NOP.clear()
+    HUY.clear()
+    CHEN.clear()
     HE_THONG.update({"allow_login_using_mobile_number": 1, "allow_login_using_user_name": 0})
     NGUOI["u"] = "Guest"
 
@@ -381,6 +385,22 @@ class Document:
             self._d["name"] = self._d["role_name"]
             if self._d["name"] in bang("Role"):
                 raise Loi("DuplicateEntryError: Role")
+        elif self._d.get("amended_from"):
+            # Như frappe.model.naming._set_amended_name + Document.validate_amended_from (v16): phiếu gốc phải ĐÃ HUỶ;
+            # tên = <gốc>-1, sửa tiếp bản đã là bản sửa thì tăng số cuối.
+            goc = self._d["amended_from"]
+            h = bang(self.doctype).get(goc)
+            if h is None or cint(h.get("docstatus")) != 2:
+                raise ValidationError(f"{goc} is not cancelled")
+            if h.get("amended_from"):
+                self._d["name"] = "-".join(goc.split("-")[:-1]) + "-" + str(cint(goc.split("-")[-1]) + 1)
+            else:
+                self._d["name"] = goc + "-1"
+            if self._d["name"] in bang(self.doctype):
+                raise Loi(f"DuplicateEntryError: {self.doctype} {self._d['name']}")
+            self._d["docstatus"] = cint(self._d.get("docstatus"))
+            if CHEN.get(self.doctype):
+                CHEN[self.doctype](self)
         elif self.doctype in TEN_THEO:
             self._d["name"] = self._d.get(TEN_THEO[self.doctype])
             if not self._d["name"] or self._d["name"] in bang(self.doctype):
@@ -415,6 +435,24 @@ class Document:
         bang(self.doctype)[self._d["name"]] = copy.deepcopy(dict(self._d))
         return self
 
+    def cancel(self):
+        """Như Document.cancel: docstatus 1 → 2 rồi lưu. HUY[doctype](doc) — hook của test."""
+        self._kiem_quyen_ghi()
+        if cint(self._d.get("docstatus")) != 1:
+            raise ValidationError(f"{self.doctype} {self.name}: chỉ huỷ được phiếu đã duyệt")
+        if HUY.get(self.doctype):
+            HUY[self.doctype](self)
+        self._d["docstatus"] = 2
+        bang(self.doctype)[self._d["name"]] = copy.deepcopy(dict(self._d))
+        return self
+
+    def add_comment(self, comment_type="Comment", text=None, **k):
+        SO["n"] += 1
+        ten = f"Comment-{SO['n']}"
+        bang("Comment")[ten] = {"name": ten, "comment_type": comment_type, "reference_doctype": self.doctype,
+                                "reference_name": self.name, "content": text, "comment_by": NGUOI["u"]}
+        return ten
+
     def add_roles(self, *roles):
         cur = {r["role"] for r in self._d.get("roles") or []}
         for r in roles:
@@ -441,6 +479,20 @@ def get_doc(dt, name=None, **k):
 
 def new_doc(dt):
     return Document(dt, {})
+
+
+def copy_doc(doc, ignore_no_copy=True):
+    """Như frappe.copy_doc (v16): chép mọi ô, bỏ name / owner / creation / modified / docstatus / amended_from; dòng
+    con cũng bỏ name."""
+    d = copy.deepcopy(dict(doc._d))
+    for f in ("name", "owner", "creation", "modified", "modified_by", "docstatus", "amended_from", "amendment_date"):
+        d[f] = None
+    for v in d.values():
+        if isinstance(v, list):
+            for r in v:
+                if isinstance(r, dict):
+                    r["name"] = None
+    return Document(doc.doctype, d)
 
 
 def delete_doc(dt, name, ignore_permissions=False, force=False, **k):
@@ -522,6 +574,7 @@ def cai():
     fr.AuthenticationError = AuthenticationError
     fr.TooManyRequestsError = TooManyRequestsError
     fr.new_doc = new_doc
+    fr.copy_doc = copy_doc
     fr.delete_doc = delete_doc
     fr.DoesNotExistError = DoesNotExistError
     fr.ValidationError = ValidationError
@@ -559,6 +612,7 @@ def cai():
     fu.get_url = lambda p="": "https://a.example.vn" + (p or "")
     fu.now_datetime = lambda: datetime(2026, 11, 10, 8, 0, 0)
     fu.fmt_money = lambda v, precision=0: f"{flt(v):,.0f}"
+    fu.escape_html = lambda s: __import__("html").escape(str(s or ""), quote=True)
     fr.utils = fu
     fp = types.ModuleType("frappe.utils.password")
     fp.get_decrypted_password = get_decrypted_password

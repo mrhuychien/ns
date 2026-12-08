@@ -1,11 +1,12 @@
-// #/luong?t=&n=&loai= — Bảng lương tháng: xem, NHẬP NGÀY SẢN XUẤT, DUYỆT (quản trị viên), IN phiếu (yêu cầu 01/12/2026)
+// #/luong?t=&n=&loai= — Bảng lương tháng: xem, NHẬP NGÀY SẢN XUẤT, DUYỆT (quản trị viên), IN phiếu (yêu cầu 01/12/2026),
+// HUỶ DUYỆT ĐỂ SỬA từng phiếu / hàng loạt (quản trị viên, bắt nhập lý do — yêu cầu 08/12/2026)
 import { ns } from '../lib/api.js';
 import { html, raw, skeleton, emptyState } from '../lib/dom.js';
 import { escapeHtml, formatNumber } from '../lib/format.js';
 import { replaceQuery } from '../lib/router.js';
 import { showToast, withLoading } from '../components/toast.js';
 import { paged } from '../components/table.js';
-import { showModal, closeModal, confirmModal } from '../components/modal.js';
+import { showModal, closeModal, confirmModal, setModalCloseHandler } from '../components/modal.js';
 import { phieuLuongHtml } from '../components/phieu_luong.js';
 
 const DT = { nhat: 'SalaryDay', khoan: 'SX Phieu Luong' };
@@ -46,12 +47,68 @@ async function duyetPhieu(loai, rows, sauKhi) {
     const tong = nhap.reduce((s, r) => s + (Number(r[O_TN[loai]]) || 0), 0);
     const thieu = nhap.filter((r) => !(Number(r[O_NSX[loai]]) > 0)).length;
     const ok = await confirmModal(`Duyệt ${nhap.length} phiếu lương ${TEN_LOAI[loai]}`,
-        `Duyệt ${nhap.length} phiếu — tổng thực nhận ${formatNumber(tong)} đ. Phiếu đã duyệt không sửa được nữa (muốn sửa phải huỷ trên ERPNext).${thieu ? ` ${thieu} phiếu chưa nhập Ngày sản xuất sẽ KHÔNG được duyệt.` : ''}`,
+        `Duyệt ${nhap.length} phiếu — tổng thực nhận ${formatNumber(tong)} đ. Phiếu đã duyệt không sửa được nữa (muốn sửa phải bấm Huỷ duyệt, có ghi lý do).${thieu ? ` ${thieu} phiếu chưa nhập Ngày sản xuất sẽ KHÔNG được duyệt.` : ''}`,
         { okLabel: `Duyệt ${nhap.length} phiếu` });
     if (!ok) return;
     let r;
     try { r = await withLoading(() => ns.luong.duyet({ loai, names: nhap.map((x) => x.name) }), 'Đang duyệt…'); } catch (e) { showToast(e.message, 'error'); return; }
     ketQua('Kết quả duyệt', r, `Đã duyệt ${r.da.length} phiếu${r.da.length ? ` — tổng thực nhận ${formatNumber(r.tong_thuc_nhan)} đ` : ''}.`);
+    if (sauKhi) sauKhi();
+}
+
+const LY_DO_NGAN = 5;      // khớp LY_DO_NGAN ở ns/api/xu_ly_luong.py (máy chủ kiểm lại)
+
+/** Hỏi lý do huỷ duyệt. Trả chuỗi lý do, hoặc null (Huỷ / ✕ / bấm nền). Nút đỏ chỉ bấm được khi lý do đủ dài. */
+function hoiLyDoHuy(loai, ds, tong) {
+    return new Promise((resolve) => {
+        const dau = ds.slice(0, 6).map((r) => `${r.employee_name || r.name} (${r.name})`).join(', ');
+        const c = showModal({
+            title: `Huỷ duyệt ${ds.length} phiếu lương ${TEN_LOAI[loai]}`,
+            body: `<div class="ns-risk-bar ns-warn-bar"><span>Mở lại <b>${ds.length} phiếu ĐÃ DUYỆT</b> để sửa — tổng thực nhận ${formatNumber(tong)} đ.</span></div>
+                <p class="ns-text-sm" id="l-hd-ds">${escapeHtml(dau)}${ds.length > 6 ? ` … và ${ds.length - 6} phiếu nữa` : ''}</p>
+                <ul class="ns-ds-loi">
+                    <li>Mỗi phiếu bị <b>huỷ</b> (vẫn lưu lại làm vết) và tạo lại thành <b>bản NHÁP</b> — tên thêm đuôi <b>-1</b>.</li>
+                    <li>Công nhân thấy lại phiếu ở dạng <b>Tạm tính</b> cho tới khi duyệt lại; phiếu đã in / đã ký là theo số cũ.</li>
+                    <li>Kế toán đã chi lương theo số cũ thì <b>báo kế toán trước</b>.</li>
+                    <li>Sửa xong phải <b>Duyệt lại</b> ở bảng này.</li>
+                </ul>
+                <div class="ns-field ns-mt-2"><label for="l-hd-lydo">Lý do huỷ duyệt * (ghi lại trên phiếu)</label>
+                <textarea class="ns-input ns-textarea" id="l-hd-lydo" maxlength="300" rows="2" placeholder="vd: đổi giá bánh nướng từ 01/11; ghi nhầm làm tay thành làm máy ngày 12…"></textarea></div>`,
+            footer: `<button class="ns-btn ns-btn-ghost" data-ns-close>Không huỷ</button><button class="ns-btn ns-btn-danger" id="l-hd-ok" disabled>↩ Huỷ duyệt ${ds.length} phiếu</button>`,
+        });
+        if (!c) { resolve(null); return; }
+        setModalCloseHandler(() => resolve(null));
+        const o = c.querySelector('#l-hd-lydo'); const ok = c.querySelector('#l-hd-ok');
+        const gon = () => o.value.replace(/\s+/g, ' ').trim();
+        o.oninput = () => { ok.disabled = gon().length < LY_DO_NGAN; };
+        ok.onclick = () => { const v = gon(); setModalCloseHandler(null); closeModal(); resolve(v); };
+        setTimeout(() => o.focus(), 50);
+    });
+}
+
+/** Huỷ duyệt ĐỂ SỬA các phiếu ĐÃ DUYỆT trong `rows` (dòng bảng lương) — bắt nhập lý do; máy chủ huỷ phiếu + tạo bản nháp
+ * sửa đổi (tên thêm -1). Luôn mở bảng kết quả: tên phiếu đã đổi và việc cần làm tiếp phải nói rõ. */
+async function huyDuyetPhieu(loai, rows, sauKhi) {
+    const ds = rows.filter((r) => r.name && r.docstatus === 1);
+    if (!ds.length) { showToast('Không có phiếu đã duyệt nào được chọn.', 'warning'); return; }
+    const lyDo = await hoiLyDoHuy(loai, ds, ds.reduce((s, r) => s + (Number(r[O_TN[loai]]) || 0), 0));
+    if (lyDo === null) return;
+    let r;
+    try { r = await withLoading(() => ns.luong.huyDuyet({ loai, names: ds.map((x) => x.name), ly_do: lyDo }), 'Đang huỷ duyệt…'); } catch (e) { showToast(e.message, 'error', 6000); return; }
+    const loi = r.loi || []; const bo = r.bo_qua || []; const doi = r.doi_so || [];
+    showModal({
+        title: 'Kết quả huỷ duyệt',
+        body: `<p id="l-hd-kq">Đã huỷ duyệt <b>${r.da.length}</b> phiếu — giờ là <b>bản nháp</b>${r.da.length ? `: ${r.da.slice(0, 8).map((x) => escapeHtml(x.name)).join(', ')}${r.da.length > 8 ? '…' : ''}` : ''}.</p>
+            ${r.da.length ? `<div class="ns-risk-bar ns-info-bar"><span id="l-hd-tiep">${loai === 'khoan'
+        ? '<b>Sửa tiếp:</b> đổi hình thức làm (tay / máy), sản lượng → sửa <b>bảng ghi hộp</b> của ngày đó bên app sx rồi lưu, phiếu tự cập nhật. Đổi giá → sửa <b>bảng đơn giá</b> rồi lưu lại bảng ghi hộp ngày đó. Xong thì <b>Duyệt lại</b> ở bảng này.'
+        : '<b>Sửa tiếp:</b> công → Chấm công; khoản khác → mở phiếu trong ERPNext. Xong thì <b>Duyệt lại</b> ở bảng này.'}</span></div>` : ''}
+            ${doi.length ? `<div class="ns-risk-bar ns-warn-bar">${doi.length} phiếu khi dựng lại ra số KHÁC số đã duyệt (cấu hình / hồ sơ đã đổi từ lúc duyệt):</div>
+            <ul class="ns-ds-loi" id="l-hd-doi">${doi.map((x) => `<li><b>${escapeHtml(x.name)}</b> — ${formatNumber(x.thuc_nhan_cu)} → ${formatNumber(x.thuc_nhan)} đ</li>`).join('')}</ul>` : ''}
+            ${bo.length ? `<p class="ns-text-sm ns-text-muted">Bỏ qua ${bo.length} phiếu: ${bo.map((x) => escapeHtml(`${x.name} (${x.ly_do})`)).join(', ')}</p>` : ''}
+            ${loi.length ? `<div class="ns-risk-bar">Không làm được ${loi.length} phiếu:</div>
+            <ul class="ns-ds-loi">${loi.map((x) => `<li><b>${escapeHtml(x.name)}</b> — ${escapeHtml(x.loi)}</li>`).join('')}</ul>` : ''}`,
+        footer: '<button class="ns-btn ns-btn-primary" data-ns-close>Đóng</button>',
+    });
     if (sauKhi) sauKhi();
 }
 
@@ -79,8 +136,16 @@ async function moPhieu(loai, name, nut, sauKhi) {
         footer: `<a class="ns-btn" href="${escapeHtml(urlIn(loai, [p.name]))}" target="_blank" rel="noopener">🖨️ In phiếu</a>
             <a class="ns-btn" href="${escapeHtml(deskUrl)}" target="_blank">Mở trong ERPNext</a>
             ${QUAN_LY && p.docstatus === 0 ? '<button class="ns-btn ns-btn-primary" data-duyet-phieu>✅ Duyệt phiếu</button>' : ''}
+            ${QUAN_LY && p.docstatus === 1 ? '<button class="ns-btn" data-huy-duyet-phieu>↩ Huỷ duyệt để sửa</button>' : ''}
             <button class="ns-btn" data-ns-close>Đóng</button>`,
     });
+    const nutHuy = c && c.querySelector('[data-huy-duyet-phieu]');
+    if (nutHuy) {
+        nutHuy.onclick = () => {
+            closeModal();
+            huyDuyetPhieu(loai, [{ name: p.name, employee_name: p.ten, docstatus: 1, [O_TN[loai]]: p.thuc_nhan }], sauKhi);
+        };
+    }
     const nutDuyet = c && c.querySelector('[data-duyet-phieu]');
     if (nutDuyet) {
         nutDuyet.onclick = () => {
@@ -117,16 +182,16 @@ export async function render({ container, query = {}, setHeader }) {
             <span class="ns-luong-gian"></span>
             <span class="ns-text-sm ns-text-muted" id="l-chon-tt"></span>
             <button class="ns-btn ns-btn-sm" id="l-in">🖨️ In</button>
-            ${raw(QUAN_LY ? '<button class="ns-btn ns-btn-sm ns-btn-primary" id="l-duyet">✅ Duyệt</button>' : '')}
+            ${raw(QUAN_LY ? '<button class="ns-btn ns-btn-sm ns-btn-primary" id="l-duyet">✅ Duyệt</button><button class="ns-btn ns-btn-sm" id="l-huy-duyet" disabled>↩ Huỷ duyệt</button>' : '')}
         </div>
         <div id="l-kpi"></div>
         <div id="l-body">${raw(skeleton(300))}</div>
         <div class="ns-text-sm ns-text-muted ns-mt-2">Ngày sản xuất: gõ ở cột "Ngày SX" từng dòng, hoặc ô phía trên để ghi cho mọi phiếu nháp đang xem — chuyên cần, hỗ trợ việc làm tính theo ô này.
-            ${raw(QUAN_LY ? 'Duyệt: tick chọn phiếu rồi bấm Duyệt (không chọn = mọi phiếu nháp đang xem); phiếu chưa nhập Ngày sản xuất / trùng không duyệt được.' : 'Duyệt phiếu: chỉ quản trị viên (HR Manager).')}
+            ${raw(QUAN_LY ? 'Duyệt: tick chọn phiếu rồi bấm Duyệt (không chọn = mọi phiếu nháp đang xem); phiếu chưa nhập Ngày sản xuất / trùng không duyệt được. Phiếu đã duyệt cần sửa (đổi giá, đổi hình thức làm, chấm nhầm): tick chọn rồi bấm ↩ Huỷ duyệt — phải TICK từng phiếu, ghi lý do; phiếu thành bản nháp (tên thêm -1), sửa xong duyệt lại.' : 'Duyệt / huỷ duyệt phiếu: chỉ quản trị viên (HR Manager).')}
             In: tick chọn phiếu rồi bấm In (không chọn = mọi phiếu đang xem). Sửa công → <a href="/chamcong2">Chấm công</a>; sửa khoản khác → mở phiếu trong ERPNext. Đỏ = thiếu phiếu, cam = trùng, xám = nháp.</div>`;
 
     const body = container.querySelector('#l-body'); const kpi = container.querySelector('#l-kpi');
-    const nutIn = container.querySelector('#l-in'); const nutDuyet = container.querySelector('#l-duyet'); const chonTT = container.querySelector('#l-chon-tt');
+    const nutIn = container.querySelector('#l-in'); const nutDuyet = container.querySelector('#l-duyet'); const nutHuy = container.querySelector('#l-huy-duyet'); const chonTT = container.querySelector('#l-chon-tt');
     function sync() { replaceQuery({ t: st.t, n: st.n, loai: st.loai, bp: st.bp, tt: st.tt }); }
     container.querySelector('#l-month').onchange = (e) => { const [n, t] = e.target.value.split('-'); st.t = Number(t); st.n = Number(n); sync(); load(); };
     container.querySelectorAll('[data-loai]').forEach((b) => { b.onclick = () => { st.loai = b.dataset.loai; container.querySelectorAll('[data-loai]').forEach((x) => x.classList.toggle('ns-active', x === b)); container.querySelector('#l-ck').hidden = st.loai !== 'nhat'; sync(); load(); }; });
@@ -143,9 +208,17 @@ export async function render({ container, query = {}, setHeader }) {
         const bo = chonTT.querySelector('#l-bo-chon'); if (bo) bo.onclick = () => { st.chon.clear(); draw(); };
         nutIn.textContent = `🖨️ In ${ds.length} phiếu`; nutIn.disabled = !ds.length;
         if (nutDuyet) { nutDuyet.textContent = `✅ Duyệt ${nhap} phiếu nháp`; nutDuyet.disabled = !nhap; }
+        // Huỷ duyệt là mở lại lương đã chốt: CHỈ phiếu được TICK (không có lối "không chọn = tất cả" như Duyệt / In).
+        if (nutHuy) {
+            const daDuyet = st.chon.size ? ds.filter((r) => r.docstatus === 1).length : 0;
+            nutHuy.textContent = daDuyet ? `↩ Huỷ duyệt ${daDuyet} phiếu đã chọn` : '↩ Huỷ duyệt';
+            nutHuy.disabled = !daDuyet;
+            nutHuy.title = daDuyet ? '' : 'Tick chọn phiếu ĐÃ DUYỆT cần sửa rồi bấm';
+        }
     }
     nutIn.onclick = () => { const ds = dangChon(); if (ds.length) window.open(urlIn(st.loai, ds.map((r) => r.name)), '_blank', 'noopener'); };
     if (nutDuyet) nutDuyet.onclick = () => duyetPhieu(st.loai, dangChon(), load);
+    if (nutHuy) nutHuy.onclick = () => { if (st.chon.size) huyDuyetPhieu(st.loai, dangChon(), load); };
     container.querySelector('#l-nsx-ap').onclick = () => {
         const so = soNgaySx(container.querySelector('#l-nsx').value);
         if (!so) { showToast('Ngày sản xuất là số nguyên từ 1 đến 31.', 'warning'); container.querySelector('#l-nsx').focus(); return; }
@@ -194,12 +267,13 @@ export async function render({ container, query = {}, setHeader }) {
                 <td>${escapeHtml(r.department || '—')}</td>
                 <td>${r.thieu_phieu ? '<span class="ns-badge ns-badge-danger">Thiếu phiếu</span>' : `<span class="ns-badge ${r.docstatus === 1 ? 'ns-badge-success' : 'ns-badge-warning'}">${r.docstatus === 1 ? 'Đã duyệt' : 'Nháp'}</span>${r.trung ? ` <span class="ns-badge ns-badge-danger" title="${r.so_phieu} phiếu">Trùng</span>` : ''}`}</td>
                 ${cot.map((c) => `<td class="${SO.has(c) ? 'ns-num' : ''}">${o(r, c)}</td>`).join('')}
-                <td class="ns-actions">${r.name ? `<button class="ns-btn ns-btn-sm ns-btn-primary" data-xem="${escapeHtml(r.name)}">🧾 Xem</button><a class="ns-btn ns-btn-sm" href="${escapeHtml(urlIn(st.loai, [r.name]))}" target="_blank" rel="noopener" data-in="${escapeHtml(r.name)}">🖨️ In</a>${QUAN_LY && r.docstatus === 0 ? `<button class="ns-btn ns-btn-sm" data-duyet="${escapeHtml(r.name)}">✅ Duyệt</button>` : ''}<a class="ns-btn ns-btn-sm" href="/app/${st.loai === 'nhat' ? 'salaryday' : 'sx-phieu-luong'}/${encodeURIComponent(r.name)}" target="_blank">Mở phiếu</a>` : ''}</td></tr>`).join('')}</tbody>
+                <td class="ns-actions">${r.name ? `<button class="ns-btn ns-btn-sm ns-btn-primary" data-xem="${escapeHtml(r.name)}">🧾 Xem</button><a class="ns-btn ns-btn-sm" href="${escapeHtml(urlIn(st.loai, [r.name]))}" target="_blank" rel="noopener" data-in="${escapeHtml(r.name)}">🖨️ In</a>${QUAN_LY && r.docstatus === 0 ? `<button class="ns-btn ns-btn-sm" data-duyet="${escapeHtml(r.name)}">✅ Duyệt</button>` : ''}${QUAN_LY && r.docstatus === 1 ? `<button class="ns-btn ns-btn-sm" data-huy-duyet="${escapeHtml(r.name)}" title="Mở lại phiếu đã duyệt để sửa">↩ Huỷ duyệt</button>` : ''}<a class="ns-btn ns-btn-sm" href="/app/${st.loai === 'nhat' ? 'salaryday' : 'sx-phieu-luong'}/${encodeURIComponent(r.name)}" target="_blank">Mở phiếu</a>` : ''}</td></tr>`).join('')}</tbody>
             <tfoot><tr><td></td><td></td><td class="ns-sticky">TỔNG (${rows.length})</td><td></td><td></td>${cot.map((c) => `<td class="${SO.has(c) ? 'ns-num' : ''}">${SO.has(c) ? formatNumber(tong[c], LE.has(c) ? 1 : 0) : ''}</td>`).join('')}<td></td></tr></tfoot></table></div>`;
         // paged gọi onDraw sau mỗi lần vẽ (cả khi chuyển trang) → gắn sự kiện cho các nút của trang đang hiện
         body.innerHTML = paged({ rows, pageSize: 50, render: renderSlice, onDraw: (el) => {
             el.querySelectorAll('[data-xem]').forEach((b) => { b.onclick = () => moPhieu(st.loai, b.dataset.xem, b, load); });
             el.querySelectorAll('[data-duyet]').forEach((b) => { b.onclick = () => duyetPhieu(st.loai, rows.filter((r) => r.name === b.dataset.duyet), load); });
+            el.querySelectorAll('[data-huy-duyet]').forEach((b) => { b.onclick = () => huyDuyetPhieu(st.loai, rows.filter((r) => r.name === b.dataset.huyDuyet), load); });
             el.querySelectorAll('[data-chon]').forEach((c) => { c.onchange = () => { if (c.checked) st.chon.add(c.dataset.chon); else st.chon.delete(c.dataset.chon); capNhatNut(); }; });
             el.querySelectorAll('[data-chon-het]').forEach((c) => { c.onchange = () => { coPhieu.forEach((r) => (c.checked ? st.chon.add(r.name) : st.chon.delete(r.name))); draw(); }; });
             el.querySelectorAll('[data-nsx]').forEach((inp) => {

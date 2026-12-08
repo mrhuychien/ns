@@ -115,6 +115,7 @@ export const ns = {
         chuyenKhoan: (a) => download('ns.api.luong.chuyen_khoan', a),
         ngaySanXuat: (a) => call('ns.api.xu_ly_luong.ngay_san_xuat', a),
         duyet: (a) => call('ns.api.xu_ly_luong.duyet', a),
+        huyDuyet: (a) => call('ns.api.xu_ly_luong.huy_duyet', a),      // { loai, names, ly_do } — chỉ quản trị viên
     },
     viec: () => call('ns.api.viec.tong_hop'),
     boSung: {

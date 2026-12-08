@@ -1,6 +1,7 @@
-"""Bảng lương tháng (/ns → #/luong): NHẬP NGÀY SẢN XUẤT và DUYỆT phiếu lương — công nhật (SalaryDay) + công khoán
-(SX Phieu Luong). Yêu cầu 01/12/2026: "nhập ngày sản xuất cho phiếu lương công nhật và công khoán", "quản trị viên có
-thể duyệt phiếu lương hàng loạt hoặc duyệt từng phiếu trên app".
+"""Bảng lương tháng (/ns → #/luong): NHẬP NGÀY SẢN XUẤT, DUYỆT và HUỶ DUYỆT ĐỂ SỬA phiếu lương — công nhật (SalaryDay)
++ công khoán (SX Phieu Luong). Yêu cầu 01/12/2026: "nhập ngày sản xuất cho phiếu lương công nhật và công khoán", "quản
+trị viên có thể duyệt phiếu lương hàng loạt hoặc duyệt từng phiếu trên app". Yêu cầu 08/12/2026: phiếu khoán đã duyệt
+mà cần đổi giá sản phẩm / hình thức làm (tay, máy) → nút huỷ duyệt, "thực hiện hàng loạt như khi duyệt".
 
 Ghi qua CHÍNH controller của phiếu (doc.save / doc.submit): lưu là tính lại chuyên cần, hỗ trợ việc làm theo Ngày sản
 xuất; duyệt khoán vẫn bị sx chặn khi còn nợ đơn giá (D99). Kiểm quyền bằng guard của app rồi bỏ qua quyền DocType
@@ -10,13 +11,18 @@ xuất; duyệt khoán vẫn bị sx chặn khi còn nợ đơn giá (D99). Ki�
   · Duyệt — chỉ HR Manager / System Manager (guard_quan_ly): chỉ phiếu NHÁP. Chặn: phiếu chưa nhập Ngày sản xuất (trống
     = chuyên cần / hỗ trợ việc làm tính sai), một người hai phiếu cùng tháng (duyệt cả hai là trả hai lần), phiếu công
     nhật khi máy chủ chưa tính (site chưa migrate SalaryDay vào ns — số trên phiếu chưa chắc theo công thức).
+  · Huỷ duyệt để sửa — chỉ HR Manager / System Manager, bắt buộc có LÝ DO: chỉ phiếu ĐÃ DUYỆT. Frappe không lùi được
+    docstatus 1 → 0, nên làm đúng lối Cancel + Amend của Desk: huỷ phiếu (docstatus 2, vẫn nằm đó làm vết) rồi chép
+    thành bản NHÁP mới mang `amended_from` (Frappe đặt tên <tên cũ>-1). Lý do ghi thành bình luận trên cả hai phiếu.
+    Bản nháp do chính controller dựng lại (tính lại theo cấu hình hiện tại) — trả thực nhận cũ / mới để quản trị thấy
+    nếu số tự đổi. Chặn phiếu công nhật ghi "Đã chi trả". Sửa xong thì duyệt lại như phiếu nháp thường.
 Mỗi phiếu một savepoint: phiếu lỗi lùi riêng, không chặn phiếu khác; trả danh sách đã làm / bỏ qua / lỗi từng phiếu.
 """
 import calendar
 
 import frappe
 from frappe import _
-from frappe.utils import cint, flt
+from frappe.utils import cint, escape_html, flt
 
 from ns.api import common, guard, guard_quan_ly
 
@@ -26,6 +32,7 @@ O_NGAY_SX = {DT_NHAT: "ngaysanxuat", DT_KHOAN: "ngay_san_xuat"}
 O_KY = {DT_NHAT: ("month", "year"), DT_KHOAN: ("thang", "nam")}
 O_THUC_NHAN = {DT_NHAT: "luongthucnhan", DT_KHOAN: "luong_thuc_nhan"}
 TOI_DA = 500                 # số phiếu một lượt
+LY_DO_NGAN, LY_DO_DAI = 5, 300   # lý do huỷ duyệt: đủ để người sau hiểu, vừa một dòng bình luận
 SP = "ns_xu_ly_luong"        # tên savepoint
 
 
@@ -192,3 +199,65 @@ def duyet(loai, names):
         else:
             da.append(_tom_tat(doc))
     return {"da": da, "bo_qua": bo_qua, "loi": loi, "tong_thuc_nhan": sum(x["thuc_nhan"] for x in da)}
+
+
+def _huy_de_sua(doc, ly_do):
+    """Huỷ phiếu ĐÃ DUYỆT rồi dựng bản NHÁP sửa đổi của nó — đúng lối Cancel + Amend của Desk (frappe.copy_doc +
+    amended_from; Frappe đặt tên <tên cũ>-1 và tự kiểm phiếu gốc đã huỷ). Chạy trong savepoint của _lam: dựng bản nháp
+    lỗi thì việc huỷ cũng lùi — không có chuyện mất phiếu giữa chừng. Trả bản nháp mới."""
+    doc.cancel()
+    moi = frappe.copy_doc(doc)
+    moi.amended_from = doc.name
+    moi.docstatus = 0
+    if doc.doctype == DT_NHAT and moi.meta.has_field("status"):
+        moi.status = "Dự thảo"            # khoán: validate của sx tự ghi "Nháp"
+    moi.flags.ignore_permissions = True
+    moi.insert()
+    ld = escape_html(ly_do)
+    doc.add_comment("Comment", _("Huỷ duyệt để sửa → bản nháp {0}. Lý do: {1}").format(moi.name, ld))
+    moi.add_comment("Comment", _("Bản sửa của phiếu {0} (đã huỷ duyệt). Lý do: {1}").format(doc.name, ld))
+    return moi
+
+
+@frappe.whitelist(methods=["POST"])
+def huy_duyet(loai, names, ly_do=None):
+    """Huỷ duyệt ĐỂ SỬA các phiếu ĐÃ DUYỆT đã chọn — chỉ quản trị viên, bắt buộc có lý do. Mỗi phiếu: huỷ + tạo bản
+    nháp sửa đổi (tên <tên cũ>-1). Trả {da: [{name (bản nháp mới), cu (phiếu vừa huỷ), thuc_nhan_cu, thuc_nhan}], …}."""
+    guard_quan_ly()
+    dt = _dt(loai)
+    ds = _ten(names)
+    ly_do = " ".join(str(ly_do or "").split())
+    if len(ly_do) < LY_DO_NGAN:
+        frappe.throw(_("Nhập lý do huỷ duyệt (ít nhất {0} ký tự) — lý do được ghi lại trên phiếu.").format(LY_DO_NGAN))
+    if len(ly_do) > LY_DO_DAI:
+        frappe.throw(_("Lý do dài quá {0} ký tự — ghi gọn lại.").format(LY_DO_DAI))
+    if dt == DT_NHAT:
+        from ns import salaryday
+
+        if not salaryday.may_chu_tinh():
+            frappe.throw(_("Phiếu lương công nhật chưa tính ở máy chủ (site chưa migrate bản ns có SalaryDay) — "
+                           "chưa huỷ duyệt từ app được."))
+    o = O_THUC_NHAN[dt]
+    da, bo_qua, loi = [], [], []
+    for n in ds:
+        doc = _mo(dt, n)
+        if doc is None:
+            loi.append({"name": n, "loi": _("Không tìm thấy phiếu.")})
+            continue
+        if cint(doc.docstatus) != 1:
+            bo_qua.append({"name": n, "ly_do": _("Đang là nháp — sửa được luôn") if cint(doc.docstatus) == 0
+                           else _("Đã huỷ")})
+            continue
+        if dt == DT_NHAT and (doc.get("status") or "") == "Đã chi trả":
+            loi.append({"name": n, "employee": doc.get("employee"),
+                        "loi": _("Phiếu ghi Đã chi trả — không huỷ duyệt từ app (tiền đã ra khỏi quỹ).")})
+            continue
+        cu = flt(doc.get(o))
+        ra = {}
+        e = _lam(doc, lambda d: ra.update(moi=_huy_de_sua(d, ly_do)))
+        if e:
+            loi.append({"name": n, "employee": doc.get("employee"), "loi": e})
+        else:
+            da.append(dict(_tom_tat(ra["moi"]), cu=n, thuc_nhan_cu=cu))
+    return {"da": da, "bo_qua": bo_qua, "loi": loi, "ly_do": ly_do,
+            "doi_so": [x for x in da if x["thuc_nhan"] != x["thuc_nhan_cu"]]}

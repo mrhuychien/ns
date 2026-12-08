@@ -701,6 +701,181 @@ try {
         await chup(p, 'hr-bang-luong-quan-ly');
         await ctx.close();
     }
+    console.log('\n-- bảng lương tháng: HUỶ DUYỆT ĐỂ SỬA từng phiếu / hàng loạt (quản trị viên, bắt nhập lý do) --');
+    {
+        const { ctx, p } = await moTrang('hr@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/ns#/luong?t=10&n=2026&loai=nhat`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-xem="PLC-0010"]');
+        kiem('HR User: phiếu đã duyệt KHÔNG có nút Huỷ duyệt (dòng lẫn thanh công cụ)',
+            !(await p.$('#l-huy-duyet')) && !(await p.$('[data-huy-duyet]')));
+        await p.click('[data-xem="PLC-0010"]');
+        await p.waitForSelector('.ns-modal-content .ns-pl');
+        kiem('… mở xem phiếu cũng không có nút Huỷ duyệt để sửa', !(await p.$('[data-huy-duyet-phieu]')));
+        await ctx.close();
+    }
+    {
+        const tien = (x) => Number(x).toLocaleString('vi-VN');
+        const { ctx, p } = await moTrang('ql@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/ns#/luong?t=11&n=2026&loai=nhat`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-huy-duyet="PLC-0011"]');
+        kiem('quản trị viên: dòng đã duyệt có nút ↩ Huỷ duyệt; nút hàng loạt TẮT khi chưa tick (không có lối "không chọn = tất cả")',
+            (await p.isDisabled('#l-huy-duyet')) && gon(await p.textContent('#l-huy-duyet')) === '↩ Huỷ duyệt');
+        await p.check('[data-chon="PLC-0011"]');
+        kiem('tick dòng → nút hàng loạt đếm phiếu ĐÃ DUYỆT đã chọn', !(await p.isDisabled('#l-huy-duyet'))
+            && gon(await p.textContent('#l-huy-duyet')) === '↩ Huỷ duyệt 1 phiếu đã chọn');
+        const tn = (await db('SalaryDay', 'PLC-0011')).luongthucnhan;
+        await p.click('#l-huy-duyet');
+        await p.waitForSelector('#l-hd-lydo');
+        const hop = gon(await p.textContent('.ns-modal-content'));
+        kiem('hộp hỏi: số phiếu, tổng thực nhận, tên người + số phiếu, hậu quả (bản nháp -1, Tạm tính, báo kế toán, duyệt lại)',
+            hop.includes('Huỷ duyệt 1 phiếu lương công nhật') && hop.includes(`Mở lại 1 phiếu ĐÃ DUYỆT để sửa — tổng thực nhận ${tien(tn)} đ.`)
+            && hop.includes('Trần Văn Bình (PLC-0011)') && hop.includes('bản NHÁP') && hop.includes('-1') && hop.includes('Tạm tính')
+            && hop.includes('báo kế toán trước') && hop.includes('Duyệt lại'), hop);
+        kiem('… chưa nhập lý do → nút đỏ TẮT', await p.isDisabled('#l-hd-ok'));
+        await p.fill('#l-hd-lydo', '  ab     c  ');
+        kiem('… lý do quá ngắn (đếm sau khi gộp khoảng trắng: "ab c") → vẫn tắt', await p.isDisabled('#l-hd-ok'));
+        await chup(p, 'hr-huy-duyet-hoi');
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.waitForFunction(() => !document.querySelector('#l-hd-lydo'));
+        kiem('bấm "Không huỷ" → không gọi máy chủ, phiếu vẫn đã duyệt',
+            (await goiXL('huy_duyet')).length === 0 && (await db('SalaryDay', 'PLC-0011')).docstatus === 1);
+        // máy chủ chưa tính lương công nhật (chưa migrate): từ chối, không huỷ dở
+        await p.click('#l-huy-duyet');
+        await p.fill('#l-hd-lydo', 'chấm nhầm công ngày 12');
+        await p.click('#l-hd-ok');
+        await p.waitForSelector('.ns-toast.ns-error');
+        kiem('máy chủ chưa tính lương công nhật → từ chối, phiếu vẫn đã duyệt',
+            (await p.$$eval('.ns-toast.ns-error', (t) => t.map((x) => x.textContent))).some((x) => x.includes('chưa tính ở máy chủ'))
+            && (await db('SalaryDay', 'PLC-0011')).docstatus === 1);
+        await fetch(`${GOCURL}/__test/conf?ns_tinh_lai_salaryday=1`);
+        await p.click('#l-huy-duyet');
+        await p.fill('#l-hd-lydo', '  chấm nhầm   công\nngày 12 ');
+        kiem('lý do đủ dài → nút đỏ bật, ghi rõ số phiếu', !(await p.isDisabled('#l-hd-ok'))
+            && gon(await p.textContent('#l-hd-ok')) === '↩ Huỷ duyệt 1 phiếu');
+        await p.click('#l-hd-ok');
+        await p.waitForSelector('#l-hd-kq');
+        let g = await goiXL('huy_duyet');
+        let cu = await db('SalaryDay', 'PLC-0011'); let moi = await db('SalaryDay', 'PLC-0011-1');
+        kiem('huỷ duyệt hàng loạt (phiếu đã tick): gọi đúng loại + tên phiếu + lý do đã gộp khoảng trắng',
+            g.length === 2 && g[1].args.loai === 'nhat' && JSON.stringify(g[1].args.names) === '["PLC-0011"]'
+            && g[1].args.ly_do === 'chấm nhầm công ngày 12', JSON.stringify(g[1]));
+        kiem('… phiếu cũ bị HUỶ (giữ làm vết), bản nháp PLC-0011-1 nối amended_from, Trạng thái "Dự thảo"',
+            cu.docstatus === 2 && moi.docstatus === 0 && moi.amended_from === 'PLC-0011' && moi.status === 'Dự thảo'
+            && moi.employee === 'HR-EMP-00002' && moi.month === 11, JSON.stringify({ cu: cu.docstatus, moi }).slice(0, 300));
+        kiem('… bảng kết quả: số phiếu, tên bản nháp mới, việc làm tiếp của lương công nhật',
+            gon(await p.textContent('#l-hd-kq')) === 'Đã huỷ duyệt 1 phiếu — giờ là bản nháp: PLC-0011-1.'
+            && gon(await p.textContent('#l-hd-tiep')).includes('Chấm công') && gon(await p.textContent('#l-hd-tiep')).includes('Duyệt lại'));
+        await chup(p, 'hr-huy-duyet-ket-qua');
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.waitForSelector('[data-duyet="PLC-0011-1"]');
+        kiem('… bảng tải lại: dòng là bản nháp mới (ô ngày SX giữ 26, nút Duyệt), hết nút Huỷ duyệt, lựa chọn cũ được bỏ',
+            (await p.inputValue('[data-nsx="PLC-0011-1"]')) === '26' && !(await p.$('[data-huy-duyet]'))
+            && (await p.isDisabled('#l-huy-duyet')) && gon(await p.textContent('#l-chon-tt')) === '');
+        // duyệt lại rồi huỷ duyệt lần 2 bằng nút TRÊN DÒNG
+        await p.click('[data-duyet="PLC-0011-1"]');
+        await p.click('.ns-modal-content [data-ok]');
+        await p.waitForSelector('[data-huy-duyet="PLC-0011-1"]');
+        await p.click('[data-huy-duyet="PLC-0011-1"]');
+        await p.waitForSelector('#l-hd-lydo');
+        await p.fill('#l-hd-lydo', 'sửa tiền hỗ trợ');
+        await p.click('#l-hd-ok');
+        await p.waitForSelector('#l-hd-kq');
+        g = await goiXL('huy_duyet');
+        kiem('nút ↩ Huỷ duyệt trên dòng (không cần tick): đúng phiếu đó; bản sửa lần 2 tên PLC-0011-2',
+            JSON.stringify(g[g.length - 1].args.names) === '["PLC-0011-1"]' && gon(await p.textContent('#l-hd-kq')).includes('PLC-0011-2')
+            && (await db('SalaryDay', 'PLC-0011-1')).docstatus === 2 && (await db('SalaryDay', 'PLC-0011-2')).amended_from === 'PLC-0011-1');
+        await p.click('.ns-modal-foot [data-ns-close]');
+        // duyệt lại lần nữa rồi huỷ từ hộp XEM PHIẾU
+        await p.waitForSelector('[data-duyet="PLC-0011-2"]');
+        await p.click('[data-duyet="PLC-0011-2"]');
+        await p.click('.ns-modal-content [data-ok]');
+        await p.waitForSelector('[data-huy-duyet="PLC-0011-2"]');
+        await p.click('[data-xem="PLC-0011-2"]');
+        await p.waitForSelector('[data-huy-duyet-phieu]');
+        kiem('hộp xem phiếu ĐÃ DUYỆT có nút ↩ Huỷ duyệt để sửa (không có nút Duyệt)', !(await p.$('[data-duyet-phieu]')));
+        await p.click('[data-huy-duyet-phieu]');
+        await p.waitForSelector('#l-hd-lydo');
+        kiem('… bấm → hỏi lý do, nêu đúng người + phiếu', gon(await p.textContent('#l-hd-ds')) === 'Trần Văn Bình (PLC-0011-2)',
+            gon(await p.textContent('#l-hd-ds')));
+        await p.keyboard.press('Escape');
+        await p.evaluate(() => { const x = document.querySelector('.ns-modal-head [data-ns-close]'); if (x) x.click(); });
+        await p.waitForFunction(() => !document.querySelector('#l-hd-lydo'));
+        kiem('… đóng hộp bằng ✕ → không huỷ gì', (await db('SalaryDay', 'PLC-0011-2')).docstatus === 1 && (await goiXL('huy_duyet')).length === g.length);
+        await fetch(`${GOCURL}/__test/conf?xoa=ns_tinh_lai_salaryday`);
+
+        // lương KHOÁN: tick cả bảng → huỷ duyệt hàng loạt
+        await p.goto(`${GOCURL}/ns#/luong?t=10&n=2026&loai=khoan`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-huy-duyet="PL-2026-10-HR-EMP-00001"]');
+        await p.check('[data-chon-het]');
+        const soDuyet = (await p.$$('[data-huy-duyet]')).length;
+        kiem('khoán: tick cả bảng → nút đếm đúng số phiếu đã duyệt', soDuyet >= 1
+            && gon(await p.textContent('#l-huy-duyet')) === `↩ Huỷ duyệt ${soDuyet} phiếu đã chọn`, gon(await p.textContent('#l-huy-duyet')));
+        await p.click('#l-huy-duyet');
+        await p.fill('#l-hd-lydo', 'đổi giá bánh nướng <b>từ 01/10</b>');
+        await p.click('#l-hd-ok');
+        await p.waitForSelector('#l-hd-kq');
+        const tiep = gon(await p.textContent('#l-hd-tiep'));
+        cu = await db('SX Phieu Luong', 'PL-2026-10-HR-EMP-00001'); moi = await db('SX Phieu Luong', 'PL-2026-10-HR-EMP-00001-1');
+        kiem('khoán: phiếu cũ huỷ, bản nháp …-1 giữ nguyên người / tháng / dòng phạt; kết quả chỉ cách sửa bên app sx (bảng ghi hộp, bảng đơn giá)',
+            cu.docstatus === 2 && moi.docstatus === 0 && moi.amended_from === 'PL-2026-10-HR-EMP-00001' && moi.employee === 'HR-EMP-00001'
+            && moi.thang === 10 && (moi.phat || []).length === 1 && tiep.includes('bảng ghi hộp') && tiep.includes('bảng đơn giá')
+            && tiep.includes('Duyệt lại') && gon(await p.textContent('#l-hd-kq')).includes('PL-2026-10-HR-EMP-00001-1'), tiep);
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.waitForSelector('[data-duyet="PL-2026-10-HR-EMP-00001-1"]');
+        await ctx.close();
+    }
+    {
+        const { ctx, p } = await moTrang('ql@x', { w: 390, h: 800 });
+        await p.goto(`${GOCURL}/ns#/luong?t=10&n=2026&loai=nhat`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector('[data-huy-duyet="PLC-0010"]');
+        const t0 = await tranNgang(p);
+        await p.check('[data-chon="PLC-0010"]');
+        await p.click('#l-huy-duyet');
+        await p.waitForSelector('#l-hd-lydo');
+        const m = await p.evaluate(() => { const c = document.querySelector('.ns-modal-content'); return c.scrollWidth - c.clientWidth; });
+        kiem('điện thoại 390px: màn bảng lương + hộp hỏi lý do không kéo ngang', t0 <= 0 && m <= 0 && (await tranNgang(p)) <= 0, JSON.stringify({ t0, m }));
+        await chup(p, 'hr-huy-duyet-hoi-390');
+        await ctx.close();
+    }
+    {
+        // hai phiếu ĐÃ DUYỆT cùng một bảng (An + Thông, khoán T11): nút trên dòng chỉ đụng ĐÚNG dòng; tick lẫn nháp + đã duyệt
+        await fetch(`${GOCURL}/__test/thong`);
+        const A = 'PL-2026-11-HR-EMP-00001'; const T = 'PL-2026-11-HR-EMP-00078';
+        const { ctx, p } = await moTrang('ql@x', { w: 1280, h: 900 });
+        await p.goto(`${GOCURL}/ns#/luong?t=11&n=2026&loai=khoan`, { waitUntil: 'domcontentloaded' });
+        await p.waitForSelector(`[data-huy-duyet="${T}"]`);
+        const truoc = (await goiXL('huy_duyet')).length;
+        await p.click(`[data-huy-duyet="${T}"]`);
+        await p.waitForSelector('#l-hd-lydo');
+        kiem('bảng có 2 phiếu đã duyệt: nút ↩ trên dòng Thông chỉ hỏi ĐÚNG phiếu của Thông (không kéo theo phiếu của An)',
+            (await p.$$('[data-huy-duyet]')).length === 2 && gon(await p.textContent('#l-hd-ds')) === `Đào Quang Thông (${T})`
+            && gon(await p.textContent('.ns-modal-title')) === 'Huỷ duyệt 1 phiếu lương công khoán', gon(await p.textContent('#l-hd-ds')));
+        await p.fill('#l-hd-lydo', 'ghi nhầm làm máy thành làm tay');
+        await p.click('#l-hd-ok');
+        await p.waitForSelector('#l-hd-kq');
+        let g = await goiXL('huy_duyet');
+        kiem('… máy chủ chỉ nhận phiếu của Thông; phiếu của An vẫn đã duyệt',
+            g.length === truoc + 1 && JSON.stringify(g[g.length - 1].args.names) === JSON.stringify([T])
+            && (await db('SX Phieu Luong', A)).docstatus === 1 && (await db('SX Phieu Luong', `${T}-1`)).docstatus === 0);
+        await p.click('.ns-modal-foot [data-ns-close]');
+        await p.waitForSelector(`[data-duyet="${T}-1"]`);
+        await p.check('[data-chon-het]');
+        kiem('tick cả bảng (1 nháp + 1 đã duyệt): nút Huỷ duyệt chỉ đếm phiếu ĐÃ DUYỆT, nút Duyệt chỉ đếm phiếu nháp',
+            gon(await p.textContent('#l-huy-duyet')) === '↩ Huỷ duyệt 1 phiếu đã chọn'
+            && gon(await p.textContent('#l-duyet')) === '✅ Duyệt 1 phiếu nháp' && gon(await p.textContent('#l-chon-tt')).startsWith('Đã chọn 2 phiếu'));
+        await p.click('#l-huy-duyet');
+        await p.waitForSelector('#l-hd-lydo');
+        kiem('… hộp hỏi chỉ nêu phiếu đã duyệt (An), không nêu bản nháp của Thông',
+            gon(await p.textContent('#l-hd-ds')) === `Nguyễn Thị An (${A})` && gon(await p.textContent('#l-hd-ok')) === '↩ Huỷ duyệt 1 phiếu');
+        await p.fill('#l-hd-lydo', 'đổi giá từ 01/11');
+        await p.click('#l-hd-ok');
+        await p.waitForSelector('#l-hd-kq');
+        g = await goiXL('huy_duyet');
+        kiem('… chỉ gửi phiếu ĐÃ DUYỆT lên máy chủ (bản nháp đang tick không đi theo)',
+            JSON.stringify(g[g.length - 1].args.names) === JSON.stringify([A]) && (await db('SX Phieu Luong', `${A}-1`)).docstatus === 0,
+            JSON.stringify(g[g.length - 1].args.names));
+        await ctx.close();
+    }
     {
         const { ctx, p } = await moTrang('hr@x', { w: 1280, h: 900 });
         await p.goto(`${GOCURL}/ns#/luong?t=12&n=2026&loai=khoan`, { waitUntil: 'domcontentloaded' });
