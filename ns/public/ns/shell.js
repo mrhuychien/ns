@@ -1,22 +1,24 @@
 // Shell SPA /ns — hash router, header, bottom-nav, view code-split
+//
+// Phiên bản nằm trong ĐƯỜNG DẪN (/ns-assets/<phiên bản>/shell.js — ns/asset_renderer.py) nên mọi import, tĩnh hay động, viết TƯƠNG
+// ĐỐI là tự mang theo phiên bản. Đừng gắn thêm ?v=: một module sẽ chạy thành hai bản.
 import { route, setNotFound, start, navigate, parseHash } from './lib/router.js';
 import { escapeHtml } from './lib/format.js';
 import { showToast } from './components/toast.js';
 import { closeModal } from './components/modal.js';
 
-const BUILD = 'ns-r9'; // PHẢI khớp SHELL_BUILD trong www/ns.py
+const BUILD = 'ns-r10'; // PHẢI khớp SHELL_BUILD trong www/ns.py
 const CTX = window.NS_CONTEXT || {};
 console.log(`[NS] shell build=${BUILD}`);
 window.NS_APP = { build: BUILD, ctx: CTX, navigate };
 
-const withV = (p) => `${p}?v=${encodeURIComponent(CTX.assetVersion || Date.now())}`;
 const VIEW_MODULES = {
-    danh_sach: () => import(withV('./views/danh_sach.js')),
-    ho_so: () => import(withV('./views/ho_so.js')),
-    bo_sung: () => import(withV('./views/bo_sung.js')),
-    luong: () => import(withV('./views/luong.js')),
-    viec: () => import(withV('./views/viec.js')),
-    tai_khoan: () => import(withV('./views/tai_khoan.js')),
+    danh_sach: () => import('./views/danh_sach.js'),
+    ho_so: () => import('./views/ho_so.js'),
+    bo_sung: () => import('./views/bo_sung.js'),
+    luong: () => import('./views/luong.js'),
+    viec: () => import('./views/viec.js'),
+    tai_khoan: () => import('./views/tai_khoan.js'),
 };
 
 const NAV = [

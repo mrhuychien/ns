@@ -1,20 +1,15 @@
 """Context bridge cho SPA /ns (§4.8)."""
-import re
-
 import frappe
-from frappe.utils import now, today
+from frappe.utils import today
 
 from ns.api import co_quyen, common, la_quan_ly
+from ns.asset_renderer import asset_base
 
 no_cache = 1
 sitemap = 0
 
 # PHẢI khớp BUILD trong public/ns/shell.js (Luật vàng #2 — chống shell cũ)
-SHELL_BUILD = "ns-r9"
-
-
-def _asset_version():
-    return re.sub(r"[^0-9A-Za-z.\-T]", "-", now().replace(" ", "T").replace(":", "-"))
+SHELL_BUILD = "ns-r10"
 
 
 def get_context(context):
@@ -27,7 +22,7 @@ def get_context(context):
     context.no_breadcrumbs = 1
     context.title = "Nhân sự RVHG"
     context.shell_build = SHELL_BUILD
-    context.asset_version = _asset_version()
+    context.asset_base = asset_base()      # mọi tệp giao diện nạp từ /ns-assets/<băm nội dung các tệp>/…
     context.co_quyen = co_quyen(user)
     deps, deps_all = [], []
     if context.co_quyen:
@@ -40,7 +35,6 @@ def get_context(context):
         "user": user,
         "full_name": frappe.db.get_value("User", user, "full_name") or user,
         "isManager": la_quan_ly(user),
-        "assetVersion": context.asset_version,
         "csrfToken": frappe.sessions.get_csrf_token(),
         "departments": deps + [common.KHONG_BO_PHAN],
         "departmentsAll": sorted(set(deps_all) | set(deps)),

@@ -9,26 +9,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/assets/ns/ns/shell.css?v={{ asset_version }}">
-{# Luật vàng #1: import map remap mọi shared module sang URL có ?v= (static import bỏ query) #}
-<script type="importmap">
-{ "imports": {
-  "/assets/ns/ns/lib/api.js":           "/assets/ns/ns/lib/api.js?v={{ asset_version }}",
-  "/assets/ns/ns/lib/router.js":        "/assets/ns/ns/lib/router.js?v={{ asset_version }}",
-  "/assets/ns/ns/lib/dom.js":           "/assets/ns/ns/lib/dom.js?v={{ asset_version }}",
-  "/assets/ns/ns/lib/format.js":        "/assets/ns/ns/lib/format.js?v={{ asset_version }}",
-  "/assets/ns/ns/lib/store.js":         "/assets/ns/ns/lib/store.js?v={{ asset_version }}",
-  "/assets/ns/ns/components/toast.js":  "/assets/ns/ns/components/toast.js?v={{ asset_version }}",
-  "/assets/ns/ns/components/modal.js":  "/assets/ns/ns/components/modal.js?v={{ asset_version }}",
-  "/assets/ns/ns/components/table.js":  "/assets/ns/ns/components/table.js?v={{ asset_version }}",
-  "/assets/ns/ns/components/field.js":  "/assets/ns/ns/components/field.js?v={{ asset_version }}",
-  "/assets/ns/ns/components/canh_bao.js": "/assets/ns/ns/components/canh_bao.js?v={{ asset_version }}",
-  "/assets/ns/ns/components/phieu_luong.js": "/assets/ns/ns/components/phieu_luong.js?v={{ asset_version }}",
-  "/assets/ns/ns/components/tai_khoan.js": "/assets/ns/ns/components/tai_khoan.js?v={{ asset_version }}",
-  "/assets/ns/ns/lib/inthe.js":         "/assets/ns/ns/lib/inthe.js?v={{ asset_version }}",
-  "/assets/ns/ns/vendor/qrcode.js":     "/assets/ns/ns/vendor/qrcode.js?v={{ asset_version }}"
-}}
-</script>
+{# asset_base = /ns-assets/<phiên bản> (ns/asset_renderer.py). Phiên bản nằm trong đường dẫn nên mọi import tương đối trong JS tự mang
+   theo, không cần ?v= hay import map (iPhone dưới iOS 16.4 không có). Vế sau chỉ dùng lúc vừa kéo mã mới mà chưa khởi động lại:
+   ns.py đang chạy là bản cũ, chưa đưa asset_base. #}
+<link rel="stylesheet" href="{{ asset_base or '/assets/ns/ns' }}/shell.css">
 <script>
 window.NS_CONTEXT = {{ ns_context | tojson }};
 </script>
@@ -52,17 +36,21 @@ window.NS_CONTEXT = {{ ns_context | tojson }};
   <div id="ns-toast-mount" class="ns-toast-mount"></div>
   <div id="ns-modal-mount" class="ns-modal-mount" role="dialog" aria-modal="true"></div>
   <div id="ns-loading-mount" class="ns-loading-mount" hidden><div class="ns-loading-spinner"></div><div class="ns-loading-text">Đang xử lý…</div></div>
-  <script type="module" src="/assets/ns/ns/shell.js?v={{ asset_version }}"></script>
+  <script type="module" src="{{ asset_base or '/assets/ns/ns' }}/shell.js"></script>
   <script>
   // Luật vàng #2 — handshake build: shell cũ do cache → banner đỏ thay vì hỏng ngầm
   window.addEventListener('load', function () { setTimeout(function () {
     var expected = {{ shell_build | tojson }};
     var got = window.NS_APP && window.NS_APP.build;
     if (got === expected) return;
+    // iPhone dưới iOS 13.4 không đọc được ?. và ?? trong mã của portal: tải lại cũng không mở được, phải nói đúng lý do.
+    var quaCu = false;
+    if (!got) try { new Function('a?.b ?? c'); } catch (e) { quaCu = e instanceof SyntaxError; }
     console.error('[NS] shell build lệch: got=' + got + ' expected=' + expected);
     var d = document.createElement('div');
     d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#b91c1c;color:#fff;padding:10px 14px;font:600 14px Inter,sans-serif;text-align:center';
-    d.innerHTML = 'Giao diện đang chạy bản CŨ do cache (' + got + ' ≠ ' + expected + '). Nhấn Ctrl+Shift+R hoặc <a style="color:#fff;text-decoration:underline" href="/ns?r=' + Date.now() + '">tải lại</a>.';
+    d.innerHTML = quaCu ? 'Máy này quá cũ nên không mở được trang (iPhone cần iOS 13.4 trở lên). Cập nhật phần mềm của máy hoặc dùng máy khác.'
+      : 'Giao diện đang chạy bản CŨ do cache (' + got + ' ≠ ' + expected + '). Nhấn Ctrl+Shift+R hoặc <a style="color:#fff;text-decoration:underline" href="/ns?r=' + Date.now() + '">tải lại</a>.';
     document.body.appendChild(d);
   }, 3000); });
   </script>

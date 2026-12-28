@@ -143,6 +143,13 @@ function bamLich(e) {
     e.preventDefault();
     const it = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     dich.scrollIntoView({ behavior: it ? 'auto' : 'smooth', block: 'start' });
+    // Safari dưới 14.5 chưa hiểu scroll-margin-top (shell.css), chỗ vừa nhảy tới nằm khuất sau đầu trang / đầu cột → tự lùi lại.
+    if (!('scrollMarginTop' in document.documentElement.style)) {
+        const hop = dich.closest('.ns-modal-content');
+        const le = hop ? (den === 'lich' ? 8 : 42) : (den === 'lich' ? 68 : 104);
+        const khuat = (hop ? hop.getBoundingClientRect().top : 0) + le - dich.getBoundingClientRect().top;
+        if (khuat > 0) { if (hop) hop.scrollTop -= khuat; else window.scrollBy(0, -khuat); }
+    }
     if (den === 'lich') return;
     const sang = dich.closest('.ns-pl-ngay-nhom') || dich;
     sang.classList.remove('ns-pl-sang');

@@ -19,7 +19,7 @@ if [ -d "$R" ]; then
 else
     echo "(không có $R — bỏ qua validator nextcode-build)"
 fi
-chay python3 scripts/test-importmap.py
+chay python3 scripts/test-maycu.py
 chay python3 scripts/test-phieuluong.py
 chay python3 scripts/test-tienngay.py
 chay python3 scripts/test-p1.py
@@ -33,6 +33,7 @@ chay python3 scripts/test-taikhoan.py
 chay python3 scripts/test-dangnhap.py
 chay python3 scripts/test-desk.py
 chay node scripts/test-giaodien.mjs
+chay node scripts/test-maycu.mjs
 
 echo
 if [ "$hong" -eq 0 ]; then echo "VERIFY-OK"; else echo "VERIFY: $hong HỎNG"; fi

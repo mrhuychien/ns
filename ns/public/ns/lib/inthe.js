@@ -67,6 +67,7 @@ export function htmlTheDangNhap(ds) {
  .gt.mk { font-size: 15pt; } .gt .cu { font-family: Arial, sans-serif; font-size: 9pt; font-weight: 400; letter-spacing: 0; }
  .hd { text-align: left; font-size: 8pt; color: #333; margin: 1.5mm 0 0; padding-left: 4.5mm; }
  .chan { margin-top: 2mm; font-size: 7.5pt; color: #888; }
+ @supports not (margin-inline: 0) { .luoi > .the { margin: 0 5mm 5mm 0; } }  /* iOS dưới 14.5: khung flex chưa có gap */
 </style></head><body>
 <div class="huongdan">${ds.length} thẻ. Cắt rời từng thẻ, đưa TẬN TAY người lao động — trên thẻ có mật khẩu${
     ds.some((e) => e.link) ? ' và mã QR quét là vào' : ''}, đừng để lại trên bàn. In ở 100% (không "fit to page"), quét thử MỘT thẻ

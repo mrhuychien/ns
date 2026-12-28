@@ -11,24 +11,20 @@ nhập rồi:
 cũng ghi rõ tài khoản đang đăng nhập và có nút đăng xuất để đăng nhập bằng thẻ.
 Đây chỉ là khung + context; số liệu lấy qua ns.api.cong_nhan (kiểm quyền lại ở mọi lần gọi).
 """
-import re
 from urllib.parse import quote
 
 import frappe
-from frappe.utils import now, today
+from frappe.utils import today
 
 from ns.api import co_quyen
 from ns.api.cong_nhan import dia_chi_the, nhan_vien_cua
+from ns.asset_renderer import asset_base
 
 no_cache = 1
 sitemap = 0
 
 # PHẢI khớp BUILD trong public/ns/cong_nhan.js (Luật vàng #2 — chống shell cũ)
-SHELL_BUILD = "ns-cn10"
-
-
-def _asset_version():
-    return re.sub(r"[^0-9A-Za-z.\-T]", "-", now().replace(" ", "T").replace(":", "-"))
+SHELL_BUILD = "ns-cn11"
 
 
 def get_context(context):
@@ -42,7 +38,7 @@ def get_context(context):
     context.no_breadcrumbs = 1
     context.title = "Phiếu lương"
     context.shell_build = SHELL_BUILD
-    context.asset_version = _asset_version()
+    context.asset_base = asset_base()                     # /ns-assets/<băm nội dung các tệp giao diện>
 
     la_hr = co_quyen(user)
     cua_toi = nhan_vien_cua(user)
@@ -71,7 +67,6 @@ def get_context(context):
         "the": the or None,
         "laHr": la_hr,
         "coNhanVien": bool(emp),
-        "assetVersion": context.asset_version,
         "csrfToken": frappe.sessions.get_csrf_token(),
         "shellBuild": SHELL_BUILD,
         "today": today(),

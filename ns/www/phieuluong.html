@@ -10,15 +10,10 @@
 <meta name="robots" content="noindex">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/assets/ns/ns/shell.css?v={{ asset_version }}">
-{# Luật vàng #1: import map remap mọi shared module trang này dùng sang URL có ?v= (static import bỏ query) #}
-<script type="importmap">
-{ "imports": {
-  "/assets/ns/ns/lib/api.js":                 "/assets/ns/ns/lib/api.js?v={{ asset_version }}",
-  "/assets/ns/ns/lib/format.js":              "/assets/ns/ns/lib/format.js?v={{ asset_version }}",
-  "/assets/ns/ns/components/phieu_luong.js":  "/assets/ns/ns/components/phieu_luong.js?v={{ asset_version }}"
-}}
-</script>
+{# asset_base = /ns-assets/<phiên bản> (ns/asset_renderer.py). Phiên bản nằm trong đường dẫn nên mọi import tương đối trong JS tự mang
+   theo, không cần ?v= hay import map (iPhone dưới iOS 16.4 không có). Vế sau chỉ dùng lúc vừa kéo mã mới mà chưa khởi động lại:
+   phieuluong.py đang chạy là bản cũ, chưa đưa asset_base. #}
+<link rel="stylesheet" href="{{ asset_base or '/assets/ns/ns' }}/shell.css">
 <script>
 {# Cùng tên NS_CONTEXT với /ns: lib/api.js đọc csrfToken ở đây #}
 window.NS_CONTEXT = {{ cn_context | tojson }};
@@ -74,17 +69,22 @@ window.NS_CONTEXT = {{ cn_context | tojson }};
     {% endif %}
   </main>
   <div id="ns-toast-mount" class="ns-toast-mount"></div>
-  <script type="module" src="/assets/ns/ns/cong_nhan.js?v={{ asset_version }}"></script>
+  <script type="module" src="{{ asset_base or '/assets/ns/ns' }}/cong_nhan.js"></script>
   <script>
   // Luật vàng #2 — handshake build: trang cũ do cache → banner đỏ thay vì hỏng ngầm
   window.addEventListener('load', function () { setTimeout(function () {
     var expected = {{ shell_build | tojson }};
     var got = window.NS_CN && window.NS_CN.build;
     if (got === expected) return;
+    // Trang này cố viết bằng cú pháp cũ hơn /ns (điện thoại của công nhân nhiều máy cũ): chạy từ iOS 11.3. Máy cũ hơn nữa không
+    // đọc được { ...a } và catch { } trong mã: tải lại cũng không mở được, phải nói đúng lý do.
+    var quaCu = false;
+    if (!got) try { new Function('try { a = { ...b }; } catch { }'); } catch (e) { quaCu = e instanceof SyntaxError; }
     console.error('[NS] cong_nhan build lệch: got=' + got + ' expected=' + expected);
     var d = document.createElement('div');
     d.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99999;background:#b91c1c;color:#fff;padding:10px 14px;font:600 14px Inter,sans-serif;text-align:center';
-    d.innerHTML = 'Trang đang chạy bản CŨ do cache. <a style="color:#fff;text-decoration:underline" href="/phieuluong?r=' + Date.now() + '">Tải lại</a>';
+    d.innerHTML = quaCu ? 'Máy này quá cũ nên không xem được phiếu lương (iPhone cần iOS 11.3 trở lên). Cập nhật phần mềm của máy hoặc dùng máy khác.'
+      : 'Trang đang chạy bản CŨ do cache. <a style="color:#fff;text-decoration:underline" href="/phieuluong?r=' + Date.now() + '">Tải lại</a>';
     document.body.appendChild(d);
   }, 3000); });
   </script>

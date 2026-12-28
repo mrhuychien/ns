@@ -27,6 +27,9 @@ add_to_apps_screen = [
 website_route_rules = [
     {"from_route": "/ns/<path:app_path>", "to_route": "ns"},
 ]
+# JS / CSS của /ns, /phieuluong theo đường dẫn mang phiên bản /ns-assets/<phiên bản>/… (ns/asset_renderer.py): cập nhật xong
+# là lần mở đầu đã nhận trọn bản mới, kể cả iPhone không hiểu import map.
+page_renderer = ["ns.asset_renderer.NSAssetRenderer"]
 
 # ═══ DocType Events ═══
 doc_events = {

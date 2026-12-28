@@ -75,7 +75,7 @@ export async function render({ container, params, query = {}, setHeader }) {
             ${(thieu.length || gtThieu.length) ? `<div class="ns-risk-bar ns-warn-bar"><strong>Hồ sơ ${d.pct_du}% · còn thiếu:</strong>
                 ${thieu.map((f) => `<a href="#" class="ns-chip ns-chip-warn" data-focus="${escapeHtml(f)}">${escapeHtml(lbl(f))}</a>`).join('')}
                 ${gtThieu.map((f) => `<a href="#" class="ns-chip ns-chip-warn" data-gt-tab>${escapeHtml(gtLbl[f] || f)}</a>`).join('')}</div>` : ''}`;
-        container.querySelectorAll('[data-focus]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); goTab('thongtin'); setTimeout(() => { const i = body.querySelector(`[data-field="${a.dataset.focus}"]`); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } }, 50); }; });
+        container.querySelectorAll('[data-focus]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); goTab('thongtin'); setTimeout(() => { const i = body.querySelector(`[data-field="${a.dataset.focus}"]`); if (i) { toiO(i); i.focus(); } }, 50); }; });
         container.querySelectorAll('[data-gt-tab]').forEach((a) => { a.onclick = (e) => { e.preventDefault(); goTab('giayto'); }; });
     }
     function drawTabs() {
@@ -144,7 +144,7 @@ export async function render({ container, params, query = {}, setHeader }) {
                 const f = guessField(msg); if (f) mark(f, msg);
                 showToast(msg, 'error');
             }
-            function mark(f, m) { const i = form.querySelector(`[data-field="${f}"]`); if (i) { i.classList.add('ns-invalid'); i.closest('.ns-field')?.removeAttribute('hidden'); i.scrollIntoView({ block: 'center' }); } const e2 = form.querySelector(`[data-err="${f}"]`); if (e2) e2.textContent = m; }
+            function mark(f, m) { const i = form.querySelector(`[data-field="${f}"]`); if (i) { i.classList.add('ns-invalid'); i.closest('.ns-field')?.removeAttribute('hidden'); toiO(i); } const e2 = form.querySelector(`[data-err="${f}"]`); if (e2) e2.textContent = m; }
         };
     }
     function guessField(msg) {
@@ -286,5 +286,11 @@ export async function render({ container, params, query = {}, setHeader }) {
 
     drawBanner(); drawTabs(); drawBody();
     return () => {};
+}
+/** Đưa ô nhập vào giữa màn. Safari dưới 14 chưa hiểu { block: 'center' }, kéo ô lên sát mép trên: nằm khuất sau đầu trang → tự lùi lại. */
+function toiO(o) {
+    o.scrollIntoView({ block: 'center' });
+    const dinh = o.getBoundingClientRect().top;
+    if (dinh < 100) window.scrollBy(0, dinh - window.innerHeight / 2);
 }
 function trangThai(s) { return { Active: 'Đang làm', Inactive: 'Tạm nghỉ', Suspended: 'Tạm đình chỉ', Left: 'Đã nghỉ' }[s] || s || ''; }

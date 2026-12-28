@@ -36,7 +36,7 @@ bench restart                         # BẮT BUỘC — nạp lại code Python
   `… is not whitelisted`, hoặc màn hình vẫn chạy cách cũ (đã gặp 15/11/2026: *Cấp lại mật khẩu* báo
   `cannot import name 'xem_nhap' from 'ns.api.cong_nhan'`). Chạy `bench restart` rồi thử lại.
 - Không cần `bench build` mỗi lần: `/assets/ns` là liên kết tới `ns/public` (như app sx) — JS / CSS mới có ngay,
-  import map lo cache trình duyệt. `bench build --app ns` chỉ cần lúc cài site mới.
+  địa chỉ tệp mang sẵn phiên bản nên máy nào cũng tự lấy bản mới. `bench build --app ns` chỉ cần lúc cài site mới.
 - Chạy `bench restart` thành **một lệnh riêng** — đừng nối sau lệnh có thể lỗi (`a && bench restart`: `a` lỗi là
   bỏ qua restart).
 
@@ -90,7 +90,8 @@ ns/
   ns/doctype/salaryday · salarydaydetail · salaryphat   phiếu lương công nhật (chép nguyên từ site 01/12/2026) — controller tính lương
   ns/doctype/salaryloiphat     danh mục lỗi phạt (dòng SalaryPhat trỏ tới; chép nguyên từ site 01/12/2026)
   fixtures/custom_field.json   11 Custom Field ns_* trên Employee (insert_after vn_province) — gồm ns_tai_khoan
-  www/ns.py · www/ns.html  context bridge NS_CONTEXT + import map (cache-bust) + build handshake
+  asset_renderer.py        phục vụ public/ns ở /ns-assets/<phiên bản>/… (phiên bản = băm nội dung các tệp)
+  www/ns.py · www/ns.html  context bridge NS_CONTEXT + asset_base (phiên bản trong đường dẫn) + build handshake
   www/phieuluong.py/.html  trang công nhân /phieuluong (Guest → /login?redirect-to=/phieuluong)
   www/vaoluong.py/.html    đích của link / QR một chạm — trang tự chứa, JS POST mã (không đăng nhập bằng GET)
   www/inphieuluong.py/.html  trang IN phiếu lương công nhật + khoán (vai HR; khổ A4 / A5) — tự chứa
@@ -99,7 +100,8 @@ ns/
     components/phieu_luong.js  HTML phiếu lương dùng chung (HR + công nhân) + lịch từng ngày (bấm → cuộn tới ngày)
     components/tai_khoan.js    tạo / cấp lại / khoá / gỡ / tạo hàng loạt + mật khẩu một lần + QR / link một chạm
     lib/inthe.js · vendor/qrcode.js   in thẻ đăng nhập (QR SVG, MIT — chép từ app sx)
-scripts/                   verify.sh · fakefrappe.py · server-thu.py · test-*.py · test-giaodien.mjs (xem "Kiểm trước khi ship")
+scripts/                   verify.sh · fakefrappe.py · asset_gia.py · server-thu.py · server-maycu.py · test-*.py · test-giaodien.mjs ·
+                           test-maycu.mjs (xem "Kiểm trước khi ship")
 ```
 
 ## Màn hình (`/ns`)
@@ -115,11 +117,40 @@ scripts/                   verify.sh · fakefrappe.py · server-thu.py · test-*
 | `#/chamcong` | → `/chamcong2` |
 | **`/phieuluong`** | **Trang công nhân** (ngoài `/ns`): chọn tháng ‹ ›, phiếu lương của chính mình; 👤 → Đổi mật khẩu / Đăng xuất |
 
-Sau khi sửa code: `bench restart` (xem mục *Cập nhật*), refresh trình duyệt là đủ (import map lo
-cache shared module). Mỗi lần đổi route/shell: tăng `BUILD` trong `public/ns/shell.js` **và**
-`SHELL_BUILD` trong `www/ns.py` (lệch → banner đỏ "bản cũ do cache"). Trang `/phieuluong` có cặp riêng: `BUILD` trong
-`public/ns/cong_nhan.js` ↔ `SHELL_BUILD` trong `www/phieuluong.py`. Thêm module dùng chung mới → thêm vào import map
-của trang dùng nó (`scripts/test-importmap.py` bắt thiếu).
+Sau khi sửa code: `bench restart` (xem mục *Cập nhật*), refresh trình duyệt là đủ (địa chỉ của mọi tệp mang phiên bản,
+xem mục dưới). Mỗi lần đổi route/shell: tăng `BUILD` trong `public/ns/shell.js` **và** `SHELL_BUILD` trong `www/ns.py`
+(lệch → banner đỏ "bản cũ do cache"). Trang `/phieuluong` có cặp riêng: `BUILD` trong `public/ns/cong_nhan.js` ↔
+`SHELL_BUILD` trong `www/phieuluong.py`. Thêm module mới không phải khai ở đâu nữa.
+
+### Chạy đúng trên iPhone cũ (28/12/2026)
+
+- **Hỏi**: các cổng Frappe phải chạy đúng trên iPhone cũ, theo cách đã làm ở cổng bc và pkd.
+- **Trước đây hỏng gì**: `/ns`, `/phieuluong` dựa vào import map để lấy bản mới của các tệp dùng chung. iPhone dưới iOS 16.4
+  không hiểu import map: cập nhật xong, máy đó chạy lẫn tệp mới với tệp cũ còn trong bộ nhớ đệm. Dưới iOS 14.5 thì hộp thoại
+  không phủ màn hình (`inset`), các ô trong hàng dính liền nhau (`gap` của khung flex), bấm ô lịch thì ngày vừa tới nằm khuất
+  sau đầu trang (`scroll-margin-top`).
+- **Giờ thế nào**:
+  - Phiên bản nằm trong **đường dẫn**: trang nạp mọi tệp từ `/ns-assets/<phiên bản>/…` (`ns/asset_renderer.py`), phiên bản là
+    băm nội dung của chính các tệp đó. Import tương đối trong JS tự mang theo, nên cập nhật xong thì **lần mở đầu đã là bản
+    mới** trên mọi máy; giữa hai lần cập nhật không phải tải lại tệp nào.
+  - Hộp thoại, màn chờ, nút gạt viết bằng `top / right / bottom / left`. Khung flex có `gap` có thêm lề thay thế trong
+    `@supports not (margin-inline: 0)` ở cuối `shell.css`; trang in và thẻ đăng nhập có phần của riêng nó. Chỉ máy cũ mới đọc,
+    máy mới không đổi gì.
+  - Bấm ô lịch, bấm mục còn thiếu của hồ sơ: máy cũ tự lùi lại cho đích hiện ra dưới đầu trang. Mã dài vẫn xuống dòng trên iOS
+    dưới 15.4.
+  - Máy quá cũ thì trang nói đúng lý do, không bảo tải lại nữa.
+- **Khi viết thêm mã**:
+  - import luôn **tương đối** (`'../lib/dom.js'`), không gắn `?v=`: gắn là một module chạy thành hai bản.
+  - Đừng dời tệp khỏi `ns/public/ns`: tab mở từ trước lần cập nhật còn xin tệp ở `/assets/ns/ns/…`.
+  - Khung flex mới có `gap` thì thêm lề thay thế ở cuối `shell.css`; `test-maycu.py` nêu tên khung nào còn thiếu.
+  - Trang công nhân (`cong_nhan.js` và các tệp nó nạp) đừng dùng `?.`, `??` hay thứ mới hơn iOS 11.3.
+- **Giới hạn**: `/ns` cần iOS 13.4 trở lên; `/phieuluong` từ iOS 11.3.
+- **Mã**: `ns/asset_renderer.py`, `page_renderer` trong `hooks.py`, `www/ns.py`, `www/phieuluong.py` (`asset_base`). Build
+  **ns-r10**, **ns-cn11**.
+- **Test**: `test-maycu.py` (thay `test-importmap.py`), `test-maycu.mjs` — xem *Kiểm trước khi ship*. Thử phá **72/72** kiểu phá
+  đều làm test đỏ.
+- **Chưa thử trên bench thật và iPhone thật.** Deploy: `git pull` → `bench restart` (không migrate, không build). Trang tự bỏ
+  danh sách hook cũ trong Redis nên không cần `clear-cache`.
 
 ## P1 — tính lại `SalaryDay` phía server (§7)
 
@@ -768,8 +799,9 @@ bash scripts/verify.sh        # → VERIFY-OK
 ```
 
 Gồm: `py_compile` + `node --check`; validator của skill nextcode-build (`validate_fixtures`, `validate_shipped_docs`,
-`check_doctype_json`, `lint_patches`); `test-importmap.py` (import map của `/ns` và `/phieuluong` là JSON hợp lệ và
-phủ đủ module dùng chung — Luật vàng #1; BUILD khớp — Luật vàng #2); `test-phieuluong.py` (view model: gộp sản phẩm,
+`check_doctype_json`, `lint_patches`); `test-maycu.py` (CSS / JS không dùng thứ iPhone cũ chưa hiểu, khung flex nào có
+`gap` cũng có lề thay thế, mọi import tương đối và không `?v=`, renderer thật trả đúng tệp — Luật vàng #1; BUILD khớp —
+Luật vàng #2); `test-phieuluong.py` (view model: gộp sản phẩm,
 từng ngày, giờ, chưa có giá, Σ khoản = tổng thu nhập, tiền ước tính từng ngày công nhật — khớp / lệch phiếu, làm tròn
 giữ tổng, quyền), `test-p1.py` (bản tính máy chủ = NGUYÊN Client Script của site chạy bằng Node, 2.000 phiếu ngẫu nhiên từng ô tiền;
 `tinh_lai_nhap`; cảnh báo tham số khác JS), `test-tienngay.py` (tiền từng ngày công nhật = tách đúng công thức tháng `tinh_lai`: tính tay từng
@@ -790,7 +822,9 @@ không chèn HTML, chọn tháng / tải lại giữ tháng, trình duyệt khô
 thứ, ô gọn không tràn, bấm → đúng dòng ngay dưới đầu cột dính, cả trong modal; ↑ Lịch), mục Khấu trừ, màn Tài khoản
 (tạo hàng loạt, QR trên màn = mã thật, Sao chép link, in thẻ QR = link, HR User không thấy nút sửa), bấm link trên máy
 công nhân / máy xem trước không JS / máy đang đăng nhập HR (hỏi trước), Đổi link → link cũ chết, modal Xem phiếu, hồ sơ
-→ Công & lương. `NS_SHOT=<thư mục>` để chụp ảnh.
+→ Công & lương. `NS_SHOT=<thư mục>` để chụp ảnh; `test-maycu.mjs` — Chromium với CSS như iPhone cũ đọc được, không có import
+map (`scripts/server-maycu.py`): cập nhật rồi lần mở đầu đã là bản mới, tab mở từ trước vẫn chạy, hộp thoại phủ màn và chạm
+được, khe giữa các ô ở 15 màn × 3 cỡ máy, bấm ô lịch không khuất đích, máy quá cũ thì báo đúng lý do.
 
 ## Không làm v1 / v1.1
 

@@ -17,7 +17,7 @@
 .ns-app [hidden] { display: none !important; }
 .ns-app { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; color: var(--ns-text); background: var(--ns-accent-bg);
     min-height: 100vh; line-height: 1.5; -webkit-font-smoothing: antialiased; padding-top: var(--ns-header-h); padding-bottom: var(--ns-bottom-h); font-size: .9rem; }
-.ns-app::before { content: ''; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+.ns-app::before { content: ''; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 0; pointer-events: none;
     background: radial-gradient(600px 300px at 0% 0%, var(--ns-accent-glow), transparent 70%), radial-gradient(500px 300px at 100% 100%, rgba(99,102,241,.12), transparent 70%); }
 .ns-app h1,.ns-app h2,.ns-app h3,.ns-app h4,.ns-app h5,.ns-app h6,.ns-app p { margin: 0; color: inherit; }
 .ns-app a { color: var(--ns-primary); }
@@ -102,7 +102,7 @@ body > .web-footer, body > footer, .navbar.navbar-light, .page-footer { display:
 @media (min-width: 1024px) { .ns-form-grid { grid-template-columns: repeat(3, 1fr); } }
 .ns-switch { position: relative; display: inline-block; width: 44px; height: 24px; }
 .ns-switch input { opacity: 0; width: 0; height: 0; }
-.ns-switch span { position: absolute; inset: 0; background: #cbd5e1; border-radius: 24px; transition: .2s; cursor: pointer; }
+.ns-switch span { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: #cbd5e1; border-radius: 24px; transition: .2s; cursor: pointer; }
 .ns-switch span::before { content: ''; position: absolute; width: 18px; height: 18px; left: 3px; top: 3px; background: #fff; border-radius: 50%; transition: .2s; }
 .ns-switch input:checked + span { background: var(--ns-success); } .ns-switch input:checked + span::before { transform: translateX(20px); }
 
@@ -198,7 +198,7 @@ body > .web-footer, body > footer, .navbar.navbar-light, .page-footer { display:
 .ns-queue-val { color: var(--ns-text-2); flex-shrink: 0; font-size: .78rem; }
 
 /* overlay */
-.ns-modal-mount { position: fixed; inset: 0; background: rgba(15,23,42,.5); backdrop-filter: blur(4px); z-index: 9999; display: none; align-items: flex-end; justify-content: center; }
+.ns-modal-mount { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(15,23,42,.5); backdrop-filter: blur(4px); z-index: 9999; display: none; align-items: flex-end; justify-content: center; }
 .ns-modal-mount.ns-show { display: flex; }
 .ns-modal-content { background: var(--ns-surface); border-radius: var(--ns-radius-xl) var(--ns-radius-xl) 0 0; width: 100%; max-height: 92vh; overflow-y: auto; padding: 1rem 1.1rem 1.25rem; animation: nsModalUp .25s ease; }
 .ns-modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: .6rem; }
@@ -216,7 +216,7 @@ body > .web-footer, body > footer, .navbar.navbar-light, .page-footer { display:
 .ns-toast.ns-success { border-left-color: var(--ns-success); } .ns-toast.ns-error { border-left-color: var(--ns-danger); } .ns-toast.ns-warning { border-left-color: var(--ns-warning); }
 @keyframes nsToastIn { from { opacity: 0; transform: translateX(100%); } to { opacity: 1; transform: translateX(0); } }
 @keyframes nsToastOut { to { opacity: 0; transform: translateX(100%); } }
-.ns-loading-mount { position: fixed; inset: 0; background: rgba(15,23,42,.7); backdrop-filter: blur(6px); z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; }
+.ns-loading-mount { position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(15,23,42,.7); backdrop-filter: blur(6px); z-index: 10000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; }
 .ns-loading-mount[hidden] { display: none !important; }
 .ns-loading-spinner { width: 48px; height: 48px; border: 3px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: nsSpin .9s linear infinite; }
 .ns-loading-text { color: #fff; font-weight: 600; }
@@ -401,3 +401,85 @@ button.ns-pl-lich-o.ns-pl-lich-canh { background: #fffbeb; border-color: #fcd34d
 .ns-app .ns-table input[type="checkbox"] { width: 1.05rem; height: 1.05rem; cursor: pointer; }
 .ns-app .ns-ds-loi { margin: .5rem 0 0; padding-left: 1.2rem; font-size: .88rem; max-height: 50vh; overflow: auto; }
 .ns-app .ns-ds-loi li { margin: .2rem 0; }
+
+/* ── iPhone cũ ─────────────────────────────────────────────────────────────────────────────────────────────
+   Hai khối dưới chỉ máy cũ mới đọc; máy mới bỏ qua cả khối, giao diện không đổi. scripts/test-maycu.py canh: khung
+   flex nào có gap mà thiếu lề thay thế ở đây thì đỏ. */
+
+/* Safari dưới 15.4 chưa hiểu overflow-wrap: anywhere — tên / mã dài không có chỗ ngắt vẫn phải xuống dòng. */
+@supports not (overflow-wrap: anywhere) {
+    .ns-pl-row-ten, .ns-pl-ngay td:first-child, .ns-cn-chao-1 .ns-cn-ten, .ns-app .ns-luong-tim-tt { word-break: break-word; }
+}
+
+/* Safari dưới 14.5 (iOS 13 – 14.4) chưa hiểu gap trong khung FLEX: các ô dính liền nhau. Thay bằng lề của từng ô con; khe
+   hẹp hơn 4px thì thôi. Không hỏi thẳng được (gap của lưới thì các máy đó có), nên hỏi margin-inline: Safari có hai thứ đó
+   từ cùng một bản. Khung tự xuống dòng: ô con chừa lề phải + dưới, khung bù lại bằng lề âm (khung có nền thì bớt đệm). */
+@supports not (margin-inline: 0) {
+    /* hàng ngang */
+    .ns-header-actions > * + *, .ns-gap-1 > * + * { margin-left: .25rem; }
+    .ns-tabs > * + * { margin-left: .4rem; }
+    .ns-header-inner > * + *, .ns-viec-head > * + *, .ns-queue-row > * + *, .ns-section-title > * + *, .ns-cn-chao-2 > * + *,
+    .ns-cn-nap > * + *, .ns-gap-2 > * + * { margin-left: .5rem; }
+    .ns-cn-chao-1 > * + *, .ns-tk-kq-dong > * + * { margin-left: .6rem; }
+    .ns-pager > * + *, .ns-pl-row > * + *, .ns-gap-3 > * + * { margin-left: .75rem; }
+    .ns-view-banner > * + *, .ns-gap-4 > * + * { margin-left: 1rem; }
+    /* chữ trần đứng cạnh một ô: lề đặt ở ô */
+    .ns-tab > * { margin-left: 6px; }
+    .ns-app .ns-luong-chk > input { margin-right: .35rem; }
+    .ns-gap-2 > input, .ns-gap-2 > .ns-switch { margin-right: .5rem; }
+    /* cột */
+    .ns-acct-menu > * + * { margin-top: 6px; }
+    .ns-acct-menu > .ns-acct-logout { margin-top: 12px; }
+    .ns-tk-kq > * + * { margin-top: .35rem; }
+    .ns-tk-link-chu > * + * { margin-top: .45rem; }
+    .ns-emp-list > * + *, .ns-toast-mount > * + *, .ns-empty > * + *, .ns-tk-list > * + * { margin-top: .5rem; }
+    .ns-empty > .ns-mt-3 { margin-top: 1.25rem; }
+    .ns-cn-bao > * + * { margin-top: .7rem; }
+    .ns-cn-bao > .ns-cn-nut { margin-top: 1rem; }
+    .ns-loading-mount > * + * { margin-top: 1rem; }
+    .ns-pl > * { margin-bottom: .3rem; }                 /* các mục đã có lề trên riêng */
+    .ns-pl > .ns-pl-bao, .ns-pl > .ns-pl-tong { margin-bottom: .5rem; }
+    .ns-pl > :last-child { margin-bottom: 0; }
+    .ns-flex-col.ns-gap-1 > * + * { margin-left: 0; margin-top: .25rem; }
+    .ns-flex-col.ns-gap-2 > * + * { margin-left: 0; margin-top: .5rem; }
+    .ns-flex-col.ns-gap-3 > * + * { margin-left: 0; margin-top: .75rem; }
+    .ns-flex-col.ns-gap-4 > * + * { margin-left: 0; margin-top: 1rem; }
+    /* hàng tự xuống dòng */
+    .ns-cb-list > *, .ns-pl-nhan-tt > * { margin-right: .3rem; margin-bottom: .3rem; }
+    .ns-cb-list, .ns-pl-nhan-tt { margin-right: -.3rem; margin-bottom: -.3rem; }
+    .ns-chips > *, .ns-emp-meta > * { margin-right: .4rem; margin-bottom: .4rem; }
+    .ns-chips, .ns-emp-meta { margin-right: -.4rem; margin-bottom: -.4rem; }
+    .ns-chips.ns-mb-3 { margin-bottom: .35rem; }
+    .ns-filters > *, .ns-actions > *, .ns-modal-foot > *, .ns-pl-dau > *, .ns-tk-goiy > *, .ns-flex-wrap.ns-gap-2 > * {
+        margin-left: 0; margin-right: .5rem; margin-bottom: .5rem; }
+    .ns-actions, .ns-modal-foot, .ns-flex-wrap.ns-gap-2 { margin-right: -.5rem; margin-bottom: -.5rem; }
+    .ns-filters { margin-right: -.5rem; margin-bottom: .25rem; }
+    .ns-filters > .ns-tabs { margin-right: .5rem !important; margin-bottom: .5rem !important; }     /* thẻ ghi sẵn style="margin:0" */
+    .ns-actions.ns-mb-3 { margin-bottom: .25rem; }
+    .ns-actions.ns-pl-nut { margin-bottom: -.1rem; }
+    .ns-pl > .ns-pl-dau { margin-right: -.5rem; margin-bottom: -.2rem; }
+    .ns-app .ns-luong-xl { margin-right: -.75rem; }
+    .ns-app .ns-luong-xl > * { margin-right: .75rem; }
+    .ns-risk-bar > * { margin: .25rem 1rem .25rem 0; }
+    .ns-risk-bar > b { margin-left: 1rem; }              /* chữ trần rồi tới chữ đậm */
+    .ns-risk-bar > span:only-child { margin: 0; }
+    .ns-tk-san > * { margin: .3rem .6rem .3rem 0; }
+    .ns-tk-goiy { padding-right: .1rem; padding-bottom: 0; }
+    .ns-tk-row { padding-right: .1rem; padding-bottom: 0; }
+    .ns-tk-row > * { margin-right: .7rem; margin-bottom: .7rem; }
+    .ns-tk-row > input + * { margin-left: .7rem; }       /* lề phải của ô tick do Frappe đặt, !important */
+    .ns-tk-link > .ns-tk-qr { margin-bottom: .9rem; }
+    /* hàng tự xuống dòng nằm trong hàng khác: lề của khung ngoài trừ đi lề đã có ở ô con */
+    .ns-filters > .ns-chips { margin-right: .1rem; margin-bottom: .1rem; }
+    .ns-filters > .ns-actions { margin-right: 0; margin-bottom: 0; }
+    .ns-pl-dau > .ns-pl-nhan-tt { margin-right: .2rem; margin-bottom: .2rem; }
+    .ns-risk-bar > .ns-actions { margin: .25rem .5rem -.25rem 0; }
+    .ns-tk-row > .ns-actions { margin-right: .2rem; margin-bottom: .2rem; }
+    /* ô bảng: lề âm không ăn thua, bớt đệm của ô */
+    td.ns-actions { margin: 0; padding-right: .2rem; padding-bottom: .05rem; }
+    @media (min-width: 500px) {
+        .ns-tk-link > .ns-tk-qr { margin-bottom: 0; }
+        .ns-tk-link > .ns-tk-link-chu { margin-left: .9rem; }
+    }
+    @media (min-width: 900px) { .ns-desktop-nav > * + * { margin-left: 4px; } }
+}

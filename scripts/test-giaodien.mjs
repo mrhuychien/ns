@@ -1,5 +1,5 @@
 // Giao diện phiếu lương + công nhân tự xem + tài khoản — Chromium THẬT, CSS thật, API Python THẬT trên Frappe giả
-// (scripts/server-thu.py), trang dựng từ CHÍNH www/*.html (import map, NS_CONTEXT, build handshake là bản thật).
+// (scripts/server-thu.py), trang dựng từ CHÍNH www/*.html (asset_base, NS_CONTEXT, build handshake là bản thật).
 //
 // Vì sao: đây là chỗ công nhân tự đọc lương của mình — hỏng là hỏng im lặng theo mấy hướng:
 //   · cột lệch, giờ lẻ làm tròn, dòng chưa có giá hiện "0" như giá thật, cộng ngày không khớp phiếu (port D234 sx);

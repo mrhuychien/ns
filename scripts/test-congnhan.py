@@ -15,9 +15,11 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import asset_gia  # noqa: E402
 import fakefrappe as F  # noqa: E402
 
 F.cai()
+asset_gia.cai()                              # www/phieuluong.py lấy asset_base ở đây
 M = F.nap_ns()
 CN = M["cong_nhan"]
 W = F.nap("ns.www.phieuluong", os.path.join(F.GOC, "ns", "www", "phieuluong.py"))

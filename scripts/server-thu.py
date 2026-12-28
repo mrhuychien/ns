@@ -1,9 +1,10 @@
 """Server THỬ cho bài test trình duyệt (scripts/test-giaodien.mjs) — chạy API THẬT của ns trên Frappe giả.
 
 Không cần bench: phục vụ
-  · GET  /assets/ns/ns/*           → ns/public/ns/* (bỏ ?v=)
+  · GET  /ns-assets/<phiên bản>/*  → renderer THẬT khai ở hooks.py (ns/asset_renderer.py)
+  · GET  /assets/ns/ns/*           → ns/public/ns/* (bỏ ?v=), giữ một năm như nginx của bench
   · GET  /ns, /phieuluong          → render CHÍNH www/*.html bằng jinja2 (templates/web.html giả tối thiểu) với context
-                                     của CHÍNH www/*.py — import map, NS_CONTEXT, build handshake là bản thật
+                                     của CHÍNH www/*.py — asset_base, NS_CONTEXT, build handshake là bản thật
   · GET  /vaoluong                 → trang link đăng nhập một chạm (tự chứa — không kế thừa web.html)
   · POST /api/method/<dotted>      → gọi hàm Python thật; lỗi trả như Frappe (403 PermissionError, 417 ValidationError,
                                      404 DoesNotExist, 401 AuthenticationError, 429 rate limit, kèm _server_messages)
@@ -27,11 +28,13 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, unquote, urlparse
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import asset_gia  # noqa: E402
 import fakefrappe as F  # noqa: E402
 
 import jinja2  # noqa: E402
 
 fr = F.cai()
+asset_gia.cai()                                  # ns.py, phieuluong.py lấy asset_base ở đây
 # SX Settings của site TRƯỚC khi ghi số quy chế 09/TB-HGC (ns.quy_che.kiem sua=1): ăn ca 20.000 / ăn đêm 10.000 — giữ số
 # trên lịch như các kịch bản cũ; số theo quy chế (30.000 / 15.000) kiểm ở scripts/test-quyche.py, test-phieuluong.py.
 _sx, _sxu = types.ModuleType("sx"), types.ModuleType("sx.utils")
@@ -334,7 +337,13 @@ class H(BaseHTTPRequestHandler):
             if not f.startswith(PUB) or not os.path.isfile(f):
                 return self._gui(404, "404")
             ct = "text/javascript" if f.endswith(".js") else "text/css" if f.endswith(".css") else "text/plain"
-            return self._gui(200, open(f, "rb").read(), ct + "; charset=utf-8")
+            return self._gui(200, open(f, "rb").read(), ct + "; charset=utf-8", {"Cache-Control": "max-age=31536000"})
+        if p.startswith("/ns-assets/"):
+            r = asset_gia.tra(p, dict(self.headers))
+            if r is None:                         # hooks.py không khai renderer nào nhận địa chỉ này
+                return self._gui(404, "404")
+            dau = {k: v for k, v in r.headers.items() if k.lower() not in ("content-type", "content-length")}
+            return self._gui(r.status_code, asset_gia.than(r), r.headers["Content-Type"], dau)
         if p == "/__test/dang_nhap":
             return self._gui(200, "ok", them={"Set-Cookie": f"sid={q.get('u', '')}; Path=/"})
         if p == "/__test/goi":
