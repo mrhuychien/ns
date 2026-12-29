@@ -139,6 +139,7 @@ xem mục dưới). Mỗi lần đổi route/shell: tăng `BUILD` trong `public/
   - Bấm ô lịch, bấm mục còn thiếu của hồ sơ: máy cũ tự lùi lại cho đích hiện ra dưới đầu trang. Mã dài vẫn xuống dòng trên iOS
     dưới 15.4.
   - Máy quá cũ thì trang nói đúng lý do, không bảo tải lại nữa.
+  - Màn *Việc* trên iPhone SE đời đầu (màn 320px): tên và bộ phận dài thì cắt bằng dấu …, không đẩy trang rộng quá màn.
 - **Khi viết thêm mã**:
   - import luôn **tương đối** (`'../lib/dom.js'`), không gắn `?v=`: gắn là một module chạy thành hai bản.
   - Đừng dời tệp khỏi `ns/public/ns`: tab mở từ trước lần cập nhật còn xin tệp ở `/assets/ns/ns/…`.
@@ -146,8 +147,8 @@ xem mục dưới). Mỗi lần đổi route/shell: tăng `BUILD` trong `public/
   - Trang công nhân (`cong_nhan.js` và các tệp nó nạp) đừng dùng `?.`, `??` hay thứ mới hơn iOS 11.3.
 - **Giới hạn**: `/ns` cần iOS 13.4 trở lên; `/phieuluong` từ iOS 11.3.
 - **Mã**: `ns/asset_renderer.py`, `page_renderer` trong `hooks.py`, `www/ns.py`, `www/phieuluong.py` (`asset_base`). Build
-  **ns-r10**, **ns-cn11**.
-- **Test**: `test-maycu.py` (thay `test-importmap.py`), `test-maycu.mjs` — xem *Kiểm trước khi ship*. Thử phá **72/72** kiểu phá
+  **ns-r11**, **ns-cn11**.
+- **Test**: `test-maycu.py` (thay `test-importmap.py`), `test-maycu.mjs` — xem *Kiểm trước khi ship*. Thử phá **73/73** kiểu phá
   đều làm test đỏ.
 - **Chưa thử trên bench thật và iPhone thật.** Deploy: `git pull` → `bench restart` (không migrate, không build). Trang tự bỏ
   danh sách hook cũ trong Redis nên không cần `clear-cache`.

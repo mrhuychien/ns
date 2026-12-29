@@ -9,7 +9,7 @@ no_cache = 1
 sitemap = 0
 
 # PHẢI khớp BUILD trong public/ns/shell.js (Luật vàng #2 — chống shell cũ)
-SHELL_BUILD = "ns-r10"
+SHELL_BUILD = "ns-r11"
 
 
 def get_context(context):

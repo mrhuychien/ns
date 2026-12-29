@@ -7,7 +7,7 @@ import { escapeHtml } from './lib/format.js';
 import { showToast } from './components/toast.js';
 import { closeModal } from './components/modal.js';
 
-const BUILD = 'ns-r10'; // PHẢI khớp SHELL_BUILD trong www/ns.py
+const BUILD = 'ns-r11'; // PHẢI khớp SHELL_BUILD trong www/ns.py
 const CTX = window.NS_CONTEXT || {};
 console.log(`[NS] shell build=${BUILD}`);
 window.NS_APP = { build: BUILD, ctx: CTX, navigate };

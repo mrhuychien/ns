@@ -4,7 +4,7 @@
 //   noi      iOS 13 – 14.4 (chưa có inset, gap của flex): hộp thoại phủ kín màn, nằm trọn trong màn và chạm được; nền trang, màn
 //            chờ, nút gạt phủ đúng chỗ
 //   khe      … mọi màn ở 390, 320 (iPhone SE đời đầu), 1024 px (iPad ngang), cả trang in và thẻ đăng nhập: hai ô liền nhau không
-//            dính nhau, không tràn ngang hơn máy mới
+//            dính nhau, không tràn ngang
 //   cuon     … (chưa có scroll-margin-top; iOS 13 chưa hiểu block: 'center'): bấm ô lịch, bấm chỗ còn thiếu của hồ sơ thì đích hiện
 //            ra dưới đầu trang, không nằm khuất
 //   capnhat  iOS dưới 16.4 (chưa có import map): cập nhật xong thì lần mở ĐẦU đã là bản mới, từ tệp vào tới lib/, components/, CSS;
@@ -254,17 +254,13 @@ async function nhomKhe({ goc }) {
             if (k.dinh.length) dinh[`${m} @${rong}`] = k.dinh;
             if (k.cap < 3) it.push(`${u} ${m} @${rong}: ${k.cap}`);
             if (loi.length) loiJs.push(`${m}: ${loi.join(' | ')}`);
+            if (k.tran > 0) tran[`${m} @${rong}`] = k.tran;
             await ctx.close();
-            if (k.tran <= 0) continue;
-            const moi = await mo(goc, u, m, { rong, cu: false });       // tràn: có phải máy mới cũng tràn đúng chừng đó
-            const t = await moi.p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-            if (k.tran > t + 1) tran[`${m} @${rong}`] = [k.tran, t];
-            await moi.ctx.close();
         }
     }));
     kiem(`${tag} ${MAN.length} màn × ba cỡ máy, ${cap} cặp ô liền nhau: không cặp nào dính nhau`, cap > 1200 && !Object.keys(dinh).length, J([cap, dinh]));
     kiem(`${tag} … màn nào cũng vẽ ra đủ khối để đo, không lỗi JS`, !it.length && !loiJs.length, J([it, loiJs]));
-    kiem(`${tag} … không màn nào tràn ngang hơn máy mới`, !Object.keys(tran).length, J(tran));
+    kiem(`${tag} … không màn nào tràn ngang`, !Object.keys(tran).length, J(tran));
 
     // Trang in (CSS nằm trong trang) và thẻ đăng nhập (trang do lib/inthe.js dựng, mở ở tab khác)
     const { ctx, p } = await mo(goc, 'ql@x', '/inphieuluong?loai=khoan&names=PL-2026-11-HR-EMP-00001', { rong: 1024 });
